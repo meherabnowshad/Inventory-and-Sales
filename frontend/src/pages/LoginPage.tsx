@@ -55,10 +55,11 @@ export function LoginPage() {
     try {
       const loggedUser = await login(usernameOrEmail, password);
 
-      // FR-AUTH-01 & Gherkin: Valid login opens the role's home screen
+      // FR-AUTH-01 & Gherkin: Valid login opens the role's home screen.
+      // Ignore '/' (base address redirect from ProtectedRoute) so non-Admin roles land on their home screen instead of Dashboard (403).
       const fromPath = (location.state as { from?: { pathname?: string } })?.from?.pathname;
 
-      if (fromPath && fromPath !== '/login') {
+      if (fromPath && fromPath !== '/login' && fromPath !== '/') {
         navigate(fromPath, { replace: true });
       } else if (loggedUser.role === 'Sales Staff') {
         navigate('/sales', { replace: true });
