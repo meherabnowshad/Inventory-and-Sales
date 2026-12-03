@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { LoginPage } from '../pages/LoginPage';
 import { AuthProvider } from '../context/AuthContext';
@@ -162,5 +162,54 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
     const hideBtn = screen.getByRole('button', { name: /hide password/i });
     fireEvent.click(hideBtn);
     expect(passwordInput.type).toBe('password');
+  });
+
+  it('redirects Sales Staff and Store Staff to their role home screen when redirected from "/" (IMS-06 / FR-AUTH-01)', async () => {
+    for (const [username, expectedPath] of [
+      ['rafi', '/sales'],
+      ['mitu', '/inventory'],
+    ] as const) {
+      vi.clearAllMocks();
+      localStorage.clear();
+
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: { pathname: '/' } } }]}>
+          <AuthProvider>
+            <LoginPage />
+          </AuthProvider>
+        </MemoryRouter>,
+      );
+
+      fireEvent.change(screen.getByLabelText(/username or email/i), {
+        target: { value: username },
+      });
+      fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'Smart@1234' } });
+      fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+      await waitFor(() => {
+        expect(mockedNavigate).toHaveBeenCalledWith(expectedPath, { replace: true });
+      });
+      unmount();
+    }
+  });
+
+  it('preserves deep-link redirect when redirected from a non-root route', async () => {
+    render(
+      <MemoryRouter
+        initialEntries={[{ pathname: '/login', state: { from: { pathname: '/categories' } } }]}
+      >
+        <AuthProvider>
+          <LoginPage />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/username or email/i), { target: { value: 'rafi' } });
+    fireEvent.change(screen.getByLabelText(/^password$/i), { target: { value: 'Smart@1234' } });
+    fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+
+    await waitFor(() => {
+      expect(mockedNavigate).toHaveBeenCalledWith('/categories', { replace: true });
+    });
   });
 });
