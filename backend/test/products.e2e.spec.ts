@@ -200,6 +200,35 @@ describe('Products API (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
     });
   });
 
+  // Bug "Products GET and PATCH /api/products/:id return 500 on oversized numeric IDs"
+  describe('Invalid ids and empty PATCH: 400, never 500', () => {
+    it.each(['9223372036854775807', '9223372036854775808', '9007199254740992', '0', '-1', 'abc'])(
+      'GET and PATCH /api/products/%s answer 400',
+      async (id) => {
+        const get = await auth(http().get(`/api/products/${id}`));
+        expect(get.status).toBe(400);
+        const patch = await auth(http().patch(`/api/products/${id}`)).send({ name: 'x' });
+        expect(patch.status).toBe(400);
+      },
+    );
+
+    it('a big id that is still exact (2147483648) answers 404, as before', async () => {
+      expect((await auth(http().get('/api/products/2147483648'))).status).toBe(404);
+    });
+
+    it('PATCH with an empty body, or only unknown fields, answers 400 and changes nothing', async () => {
+      const created = await createProduct();
+      const url = `/api/products/${created.body.id}`;
+      for (const body of [{}, { notAField: 1 }]) {
+        const res = await auth(http().patch(url)).send(body);
+        expect(res.status).toBe(400);
+        expect(res.body.message).toBe('At least one field must be provided');
+      }
+      const stored = await prisma.product.findUnique({ where: { id: BigInt(created.body.id) } });
+      expect(stored!.updatedAt.toISOString()).toBe(created.body.updatedAt);
+    });
+  });
+
   describe('PATCH /api/products/:id (FR-PRD-02, FR-PRD-03, FR-PRD-04)', () => {
     it('changes only the fields that are sent, and stores them', async () => {
       const created = await createProduct();
