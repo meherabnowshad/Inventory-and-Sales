@@ -221,7 +221,7 @@ export class UsersService {
         }
       }
 
-      const roleName = dto.role ?? existing.role.name;
+      const roleName = dto.role !== undefined ? dto.role : existing.role.name;
       const roleChanged = dto.role !== undefined && dto.role !== existing.role.name;
       const activeChanged = dto.isActive !== undefined && dto.isActive !== existing.isActive;
       const beforeDetails: { name?: string; email?: string } = {};

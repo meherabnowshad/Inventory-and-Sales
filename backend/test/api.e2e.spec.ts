@@ -452,6 +452,65 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(loginRes.body.user).not.toHaveProperty('passwordHash');
     });
 
+    it('rejects null values in user updates without changing the user', async () => {
+      const username = `${tag}-null-patch`.toLowerCase();
+      createdUsernames.push(username);
+      const prisma = app.get(PrismaService);
+
+      try {
+        const createRes = await request(app.getHttpServer())
+          .post('/api/users')
+          .set('Authorization', `Bearer ${authToken}`)
+          .send({
+            name: 'IMS07 Null Patch User',
+            username,
+            email: `${tag}-null-patch@example.local`.toLowerCase(),
+            role: UserRole.SalesStaff,
+            temporaryPassword: 'Temporary!1',
+          });
+        expect(createRes.status).toBe(201);
+        const userId = createRes.body.id;
+
+        const beforeRes = await request(app.getHttpServer())
+          .get(`/api/users/${userId}`)
+          .set('Authorization', `Bearer ${authToken}`);
+        expect(beforeRes.status).toBe(200);
+
+        for (const update of [
+          { name: null },
+          { email: null },
+          { role: null },
+          { isActive: null },
+        ]) {
+          const patchRes = await request(app.getHttpServer())
+            .patch(`/api/users/${userId}`)
+            .set('Authorization', `Bearer ${authToken}`)
+            .send(update);
+          expect(patchRes.status).toBe(400);
+          expect(patchRes.body.error).toBe('Bad Request');
+          expect(Array.isArray(patchRes.body.message)).toBe(true);
+
+          const afterRes = await request(app.getHttpServer())
+            .get(`/api/users/${userId}`)
+            .set('Authorization', `Bearer ${authToken}`);
+          expect(afterRes.status).toBe(200);
+          expect(afterRes.body).toEqual(beforeRes.body);
+        }
+
+        const validPatchRes = await request(app.getHttpServer())
+          .patch(`/api/users/${userId}`)
+          .set('Authorization', `Bearer ${authToken}`)
+          .send({ name: 'IMS07 Valid Patch User' });
+        expect(validPatchRes.status).toBe(200);
+        expect(validPatchRes.body.name).toBe('IMS07 Valid Patch User');
+      } finally {
+        await prisma.user.updateMany({
+          where: { username },
+          data: { isActive: false },
+        });
+      }
+    });
+
     it('sadia can edit and deactivate the created user', async () => {
       expect(createdUserId).toBeDefined();
 
