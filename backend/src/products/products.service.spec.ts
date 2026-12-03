@@ -1,6 +1,11 @@
 import 'reflect-metadata';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Prisma, Product } from '@prisma/client';
 import { ProductsService } from './products.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -205,6 +210,17 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
   });
 
   describe('update (FR-PRD-02, FR-PRD-03, FR-PRD-04, FR-PRD-05)', () => {
+    it.each([{}, { sku: undefined, name: undefined }])(
+      'answers 400 for an empty body %j, before reading the product',
+      async (dto) => {
+        await expect(service.update(41, dto, ACTOR)).rejects.toThrow(
+          new BadRequestException('At least one field must be provided'),
+        );
+        expect(prisma.product.findUnique).not.toHaveBeenCalled();
+        expect(prisma.product.update).not.toHaveBeenCalled();
+      },
+    );
+
     it('answers 404 when the product does not exist, and changes nothing', async () => {
       prisma.product.findUnique.mockResolvedValue(null);
 

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -115,6 +116,12 @@ export class ProductsService {
   //   refused in new invoices and orders by those modules (BR-11), not here
   // changedBy = id of the logged-in user, passed in by ProductsController (written to the audit row)
   async update(id: number, dto: UpdateProductDto, changedBy: bigint) {
+    // An empty body (or one with only unknown fields, which the ValidationPipe strips) changes
+    // nothing: 400, the same as the suppliers API
+    if (Object.values(dto).every((value) => value === undefined)) {
+      throw new BadRequestException('At least one field must be provided');
+    }
+
     const existing = await this.prisma.product.findUnique({ where: { id: BigInt(id) } });
     if (!existing) {
       throw new NotFoundException(`Product ${id} not found`);
