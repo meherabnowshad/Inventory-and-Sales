@@ -1,0 +1,14 @@
+{
+  "Administrator": {
+    "menu": ["Dashboard", "Inventory", "Categories", "Staff", "Sales & Orders"],
+    "blocked": []
+  },
+  "Sales Staff": {
+    "menu": ["Inventory", "Categories", "Sales & Orders"],
+    "blocked": ["/", "/staff"]
+  },
+  "Store Staff": {
+    "menu": ["Inventory", "Categories"],
+    "blocked": ["/", "/sales", "/staff"]
+  }
+}
