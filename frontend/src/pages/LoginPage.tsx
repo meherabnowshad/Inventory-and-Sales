@@ -1,8 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock, User, ShieldCheck, AlertCircle, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { Lock, User, ShieldCheck, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { DEMO_USERS, DEMO_PASSWORD } from '../services/api';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -75,14 +74,6 @@ export function LoginPage() {
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  // Quick fill helper for QA and demo review
-  const handleQuickFill = (username: string) => {
-    setUsernameOrEmail(username);
-    setPassword(DEMO_PASSWORD);
-    setFieldErrors({});
-    setServerError(null);
   };
 
   return (
@@ -204,29 +195,6 @@ export function LoginPage() {
               <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
             </button>
           </form>
-
-          {/* Quick Demo Accounts Helper for Interns & QA Review */}
-          <div className="mt-6 pt-5 border-t border-zinc-100">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-zinc-500 mb-2.5">
-              <Sparkles className="w-3.5 h-3.5 text-zinc-600" />
-              <span>Sprint 1 Demo Test Accounts (Password: {DEMO_PASSWORD}):</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-xs">
-              {DEMO_USERS.map((demo) => (
-                <button
-                  key={demo.username}
-                  type="button"
-                  onClick={() => handleQuickFill(demo.username)}
-                  className="p-2 border border-zinc-200 hover:border-zinc-400 hover:bg-zinc-100/70 rounded-lg text-left transition-all group cursor-pointer"
-                >
-                  <p className="font-semibold text-zinc-800 group-hover:text-zinc-950">
-                    {demo.username}
-                  </p>
-                  <p className="text-[10px] text-zinc-400 truncate">{demo.role}</p>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
