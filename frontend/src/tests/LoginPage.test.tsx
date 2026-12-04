@@ -136,17 +136,11 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
     });
   });
 
-  it('allows quick fill using demo accounts helper', () => {
+  it('does not render demo test accounts or hardcoded password on the login page', () => {
     renderLoginPage();
 
-    const sadiaBtn = screen.getByRole('button', { name: /sadia/i });
-    fireEvent.click(sadiaBtn);
-
-    const usernameInput = screen.getByLabelText(/username or email/i) as HTMLInputElement;
-    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement;
-
-    expect(usernameInput.value).toBe('sadia');
-    expect(passwordInput.value).toBe(api.DEMO_PASSWORD);
+    expect(screen.queryByText(/demo test accounts/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Smart@1234/i)).not.toBeInTheDocument();
   });
 
   it('toggles password visibility when clicking the eye icon', () => {
