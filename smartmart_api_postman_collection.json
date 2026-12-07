@@ -235,6 +235,108 @@
           "path": ["api", "categories", "1"]
         }
       }
+    },
+    {
+      "name": "11. List Products (catalog, 20 per page) - IMS-12",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "FR-PRD-06. All roles. Defaults: status=all, sort=name, order=asc, page=1, size=20. Answers { items, page, size, total }; each item has stockQty, minStock, lowStock and categoryName.",
+        "url": {
+          "raw": "http://localhost:5001/api/products",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "products"]
+        }
+      }
+    },
+    {
+      "name": "12. Search Products by name or SKU (?q=k120) - IMS-12",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Part of a name or SKU, case ignored. % and _ are matched as plain characters. Max 120 characters.",
+        "url": {
+          "raw": "http://localhost:5001/api/products?q=k120&status=active",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "products"],
+          "query": [
+            {
+              "key": "q",
+              "value": "k120"
+            },
+            {
+              "key": "status",
+              "value": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "13. Low-stock Products by category, sorted by stock - IMS-12",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "lowStock=true: stock strictly below the threshold (BR-10). sort = name | sku | stock, order = asc | desc. size 1-100, page 1-100000.",
+        "url": {
+          "raw": "http://localhost:5001/api/products?categoryId=1&lowStock=true&sort=stock&order=asc&page=1&size=20",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "products"],
+          "query": [
+            {
+              "key": "categoryId",
+              "value": "1"
+            },
+            {
+              "key": "lowStock",
+              "value": "true"
+            },
+            {
+              "key": "sort",
+              "value": "stock"
+            },
+            {
+              "key": "order",
+              "value": "asc"
+            },
+            {
+              "key": "page",
+              "value": "1"
+            },
+            {
+              "key": "size",
+              "value": "20"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "14. List Products Validation Error (?size=101 -> 400) - IMS-12",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "A bad page, size, categoryId, status, lowStock, sort or order is a 400 that names the parameter.",
+        "url": {
+          "raw": "http://localhost:5001/api/products?size=101",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "products"],
+          "query": [
+            {
+              "key": "size",
+              "value": "101"
+            }
+          ]
+        }
+      }
     }
   ]
 }

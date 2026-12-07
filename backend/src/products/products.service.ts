@@ -9,12 +9,21 @@ import { Prisma, Product } from '@prisma/client';
 import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { ListProductsQueryDto, ProductSort } from './dto/list-products-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 
 // FR-PRD-03: shown to the user, never blocks the save
 const BELOW_COST_WARNING = {
   code: 'SELLING_BELOW_PURCHASE',
   message: 'Selling price is below purchase price',
+};
+
+// FR-PRD-06: the sort names the client sends, mapped to Product fields. A fixed map, so the client
+// can never choose a column by name
+const PRODUCT_SORT_FIELDS: Record<ProductSort, 'name' | 'sku' | 'stockQty'> = {
+  name: 'name',
+  sku: 'sku',
+  stock: 'stockQty',
 };
 
 @Injectable()
@@ -97,6 +106,63 @@ export class ProductsService {
     } catch (e) {
       this.rethrowIfSkuTaken(e);
     }
+  }
+
+  // GET /api/products (IMS-12 | FR-PRD-06): the catalog list, 20 per page by default.
+  // Every value from the query string reaches the database as a bound parameter through Prisma, never
+  // as SQL text (NFR-SEC-02). Read by all roles, like GET /products/:id
+  async findAll(query: ListProductsQueryDto) {
+    const page = query.page ?? 1;
+    const size = query.size ?? 20;
+    // LIKE treats % and _ as wildcards and \ as the escape character. Escape them, so a search for
+    // "50%" finds "50%" and not every product. Same rule as the suppliers list
+    const searchTerm = query.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
+
+    const where: Prisma.ProductWhereInput = {
+      ...(query.status === 'active' && { isActive: true }),
+      ...(query.status === 'inactive' && { isActive: false }),
+      ...(query.categoryId !== undefined && { categoryId: query.categoryId }),
+      // BR-10, decision Q6: low = stock strictly below the threshold (stock_qty < min_stock),
+      // the same condition as the partial index products_low_stock
+      ...(query.lowStock === true && { stockQty: { lt: this.prisma.product.fields.minStock } }),
+      ...(query.lowStock === false && { stockQty: { gte: this.prisma.product.fields.minStock } }),
+      ...(searchTerm && {
+        OR: [
+          { name: { contains: searchTerm, mode: 'insensitive' as const } },
+          { sku: { contains: searchTerm, mode: 'insensitive' as const } },
+        ],
+      }),
+    };
+
+    // id last, so rows with the same name, SKU or stock keep one fixed order and paging never shows
+    // a product twice or skips one
+    const sortField = PRODUCT_SORT_FIELDS[query.sort ?? 'name'];
+    const order = query.order ?? 'asc';
+
+    // page and count in one transaction and one round trip, as in the suppliers list. Under READ
+    // COMMITTED a product saved between the two statements can still make total differ by one
+    const [rows, total] = await this.prisma.$transaction([
+      this.prisma.product.findMany({
+        where,
+        include: { category: { select: { name: true } } },
+        orderBy: [{ [sortField]: order }, { id: 'asc' }],
+        skip: (page - 1) * size,
+        take: size,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+
+    return {
+      items: rows.map((p) => ({
+        ...this.toResponse(p),
+        categoryName: p.category.name,
+        // BR-10: the list shows a low-stock marker
+        lowStock: p.stockQty < p.minStock,
+      })),
+      page,
+      size,
+      total,
+    };
   }
 
   async findOne(id: number) {

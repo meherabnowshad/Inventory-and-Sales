@@ -196,6 +196,190 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
     });
   });
 
+  // IMS-12 | FR-PRD-06: the catalog list. Checks the query built for Prisma; test/products-list.e2e.spec.ts
+  // runs the same cases against the real database
+  describe('findAll (IMS-12 | FR-PRD-06)', () => {
+    let findMany: ReturnType<typeof vi.fn>;
+    let count: ReturnType<typeof vi.fn>;
+    // stand-in for prisma.product.fields.minStock, the column reference used by the low-stock filter
+    const MIN_STOCK_REF = { name: 'minStock', modelName: 'Product' };
+
+    const listRow = (overrides: Partial<Product> = {}) => ({
+      ...row(overrides),
+      category: { name: 'Keyboards' },
+    });
+
+    // the arguments of the one findMany call
+    const findArgs = () => findMany.mock.calls[0][0];
+
+    beforeEach(() => {
+      findMany = vi.fn().mockResolvedValue([listRow()]);
+      count = vi.fn().mockResolvedValue(1);
+      Object.assign(prisma.product, { findMany, count, fields: { minStock: MIN_STOCK_REF } });
+      // array form of $transaction: run the queries and return their results in order
+      prisma.$transaction.mockImplementation((arg: unknown) =>
+        Array.isArray(arg) ? Promise.all(arg) : (arg as (tx: unknown) => unknown)(prisma),
+      );
+    });
+
+    const list = (query: Record<string, unknown> = {}) =>
+      service.findAll({ status: 'all', sort: 'name', order: 'asc', page: 1, size: 20, ...query });
+
+    it('with no filter: every product, sorted by name then id, first 20', async () => {
+      await list();
+      expect(findArgs()).toMatchObject({
+        where: {},
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: 0,
+        take: 20,
+      });
+      expect(count).toHaveBeenCalledWith({ where: {} });
+    });
+
+    it('answers { items, page, size, total }, with the category name and the low-stock marker', async () => {
+      count.mockResolvedValue(57);
+      const result = await list({ page: 2 });
+
+      expect(result).toMatchObject({ page: 2, size: 20, total: 57 });
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]).toMatchObject({
+        id: 41,
+        sku: 'KB-K120',
+        categoryId: 1,
+        categoryName: 'Keyboards',
+        purchasePrice: '700.00',
+        sellingPrice: '950.00',
+        stockQty: 47,
+        minStock: 10,
+        isActive: true,
+        lowStock: false,
+      });
+    });
+
+    it('never sends createdBy or the raw category object to the client', async () => {
+      const [item] = (await list()).items;
+      expect(item).not.toHaveProperty('createdBy');
+      expect(item).not.toHaveProperty('category');
+    });
+
+    it.each([
+      [9, 10, true], // below the threshold
+      [10, 10, false], // at the threshold is not low (BR-10, decision Q6: strictly below)
+      [11, 10, false],
+      [0, 0, false], // no threshold set: never low
+      [0, 1, true],
+    ])(
+      'lowStock marker: stock %i with threshold %i -> %s',
+      async (stockQty, minStock, expected) => {
+        findMany.mockResolvedValue([listRow({ stockQty, minStock })]);
+        expect((await list()).items[0].lowStock).toBe(expected);
+      },
+    );
+
+    it('searches name OR SKU, case ignored, with the trimmed term', async () => {
+      await list({ q: '  k120 ' });
+      expect(findArgs().where).toEqual({
+        OR: [
+          { name: { contains: 'k120', mode: 'insensitive' } },
+          { sku: { contains: 'k120', mode: 'insensitive' } },
+        ],
+      });
+    });
+
+    it('treats %, _ and \\ in the search as plain characters, not LIKE wildcards', async () => {
+      await list({ q: '50%_off\\x' });
+      expect(findArgs().where.OR[0].name.contains).toBe('50\\%\\_off\\\\x');
+      expect(findArgs().where.OR[1].sku.contains).toBe('50\\%\\_off\\\\x');
+    });
+
+    it('ignores a search that is empty or only spaces', async () => {
+      await list({ q: '   ' });
+      expect(findArgs().where).toEqual({});
+    });
+
+    it.each([
+      ['active', { isActive: true }],
+      ['inactive', { isActive: false }],
+      ['all', {}],
+    ])('status=%s filters with %j', async (status, where) => {
+      await list({ status });
+      expect(findArgs().where).toEqual(where);
+    });
+
+    it('filters by category', async () => {
+      await list({ categoryId: 3 });
+      expect(findArgs().where).toEqual({ categoryId: 3 });
+    });
+
+    it('lowStock=true compares stock with the threshold column: stock_qty < min_stock', async () => {
+      await list({ lowStock: true });
+      expect(findArgs().where).toEqual({ stockQty: { lt: MIN_STOCK_REF } });
+    });
+
+    it('lowStock=false keeps only products at or above the threshold', async () => {
+      await list({ lowStock: false });
+      expect(findArgs().where).toEqual({ stockQty: { gte: MIN_STOCK_REF } });
+    });
+
+    it('combines every filter with AND, and the same where is used for the count', async () => {
+      await list({ q: 'k1', status: 'active', categoryId: 3, lowStock: true });
+      const where = {
+        isActive: true,
+        categoryId: 3,
+        stockQty: { lt: MIN_STOCK_REF },
+        OR: [
+          { name: { contains: 'k1', mode: 'insensitive' } },
+          { sku: { contains: 'k1', mode: 'insensitive' } },
+        ],
+      };
+      expect(findArgs().where).toEqual(where);
+      expect(count).toHaveBeenCalledWith({ where });
+    });
+
+    it.each([
+      ['name', 'asc', { name: 'asc' }],
+      ['sku', 'desc', { sku: 'desc' }],
+      ['stock', 'asc', { stockQty: 'asc' }],
+      ['stock', 'desc', { stockQty: 'desc' }],
+    ])('sort=%s order=%s orders by %j, then id', async (sort, order, first) => {
+      await list({ sort, order });
+      expect(findArgs().orderBy).toEqual([first, { id: 'asc' }]);
+    });
+
+    it('turns page and size into skip and take', async () => {
+      await list({ page: 3, size: 5 });
+      expect(findArgs()).toMatchObject({ skip: 10, take: 5 });
+    });
+
+    it('uses page 1, size 20 and name order when the values are missing', async () => {
+      await service.findAll({} as never);
+      expect(findArgs()).toMatchObject({
+        skip: 0,
+        take: 20,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      });
+    });
+
+    it('a page past the end is an empty list, not an error, and still reports the total', async () => {
+      findMany.mockResolvedValue([]);
+      count.mockResolvedValue(3);
+      expect(await list({ page: 9 })).toEqual({ items: [], page: 9, size: 20, total: 3 });
+    });
+
+    it('runs the page and the count in one transaction', async () => {
+      await list();
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(Array.isArray(prisma.$transaction.mock.calls[0][0])).toBe(true);
+    });
+
+    it('keeps the below-cost warning on each item, as on GET /products/:id (FR-PRD-03)', async () => {
+      findMany.mockResolvedValue([listRow({ sellingPrice: new Prisma.Decimal('600.00') })]);
+      expect((await list()).items[0].warnings).toEqual([
+        { code: 'SELLING_BELOW_PURCHASE', message: 'Selling price is below purchase price' },
+      ]);
+    });
+  });
+
   describe('findOne', () => {
     it('returns the product', async () => {
       const res = await service.findOne(41);
