@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { InventoryPage } from '../pages/InventoryPage';
@@ -28,6 +28,11 @@ function renderInventoryPage() {
 function CurrentPath() {
   const location = useLocation();
   return <output>{location.pathname}</output>;
+}
+
+function CurrentState() {
+  const location = useLocation();
+  return <output aria-label="router-state">{location.state === null ? 'empty' : 'set'}</output>;
 }
 
 describe('InventoryPage Component & Logic', () => {
@@ -88,6 +93,38 @@ describe('InventoryPage Component & Logic', () => {
 
     expect(screen.queryByRole('button', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+  });
+
+  it('keeps a success notice visible after clearing it from history state', async () => {
+    const notice = 'Product "Keyboard" created.';
+    const renderWithState = (state: unknown) =>
+      render(
+        <MemoryRouter initialEntries={[{ pathname: '/inventory', search: '?page=1', state }]}>
+          <CurrentState />
+          <InventoryPage />
+        </MemoryRouter>,
+      );
+    const { unmount } = renderWithState({ notice });
+
+    expect(await screen.findByText(notice)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText('router-state')).toHaveTextContent('empty');
+    });
+
+    unmount();
+    renderWithState(null);
+
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+
+  it('does not show a success notice when history state is empty', () => {
+    render(
+      <MemoryRouter initialEntries={[{ pathname: '/inventory', state: null }]}>
+        <InventoryPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it.each(['Administrator', 'Store Staff'] as const)(

@@ -86,8 +86,8 @@ describe('parseProductApiIssue', () => {
     ).toEqual({
       kind: 'field-errors',
       fieldErrors: {
-        sku: 'sku should not be empty',
-        categoryId: 'categoryId must be an integer number',
+        sku: 'SKU is required.',
+        categoryId: 'Category is required.',
       },
     });
   });
@@ -99,7 +99,79 @@ describe('parseProductApiIssue', () => {
       }),
     ).toEqual({
       kind: 'field-errors',
-      fieldErrors: { sellingPrice: 'sellingPrice must not be less than 0' },
+      fieldErrors: { sellingPrice: 'Selling price must be between 0 and 9,999,999.99.' },
+    });
+  });
+
+  it.each([
+    ['sku must be a string', 'sku', 'SKU must be text.'],
+    [
+      'sku must be shorter than or equal to 40 characters',
+      'sku',
+      'SKU must be 40 characters or fewer.',
+    ],
+    ['name must be a string', 'name', 'Product name must be text.'],
+    ['name should not be empty', 'name', 'Product name is required.'],
+    [
+      'name must be shorter than or equal to 120 characters',
+      'name',
+      'Product name must be 120 characters or fewer.',
+    ],
+    ['categoryId must not be less than 1', 'categoryId', 'Category must be at least 1.'],
+    [
+      'categoryId must not be greater than 2147483647',
+      'categoryId',
+      'Category value is too large.',
+    ],
+    [
+      'purchasePrice must be a number conforming to the specified constraints',
+      'purchasePrice',
+      'Purchase price must be a number with up to 2 decimals.',
+    ],
+    [
+      'purchasePrice must not be less than 0',
+      'purchasePrice',
+      'Purchase price must be between 0 and 9,999,999.99.',
+    ],
+    [
+      'purchasePrice must not be greater than 9999999.99',
+      'purchasePrice',
+      'Purchase price must be between 0 and 9,999,999.99.',
+    ],
+    [
+      'sellingPrice must be a number conforming to the specified constraints',
+      'sellingPrice',
+      'Selling price must be a number with up to 2 decimals.',
+    ],
+    [
+      'sellingPrice must not be greater than 9999999.99',
+      'sellingPrice',
+      'Selling price must be between 0 and 9,999,999.99.',
+    ],
+    [
+      'minStock must be an integer number',
+      'minStock',
+      'Minimum stock must be a whole number, 0 or more.',
+    ],
+    [
+      'minStock must not be less than 0',
+      'minStock',
+      'Minimum stock must be a whole number, 0 or more.',
+    ],
+    [
+      'minStock must not be greater than 2147483647',
+      'minStock',
+      'Minimum stock must be 2,147,483,647 or less.',
+    ],
+    ['isActive must be a boolean value', 'isActive', 'Product status must be active or inactive.'],
+  ])('maps "%s" to a friendly API 400 field message', (rawMessage, field, friendlyMessage) => {
+    expect(
+      parseProductApiIssue({
+        response: { status: 400, data: { message: rawMessage } },
+      }),
+    ).toEqual({
+      kind: 'field-errors',
+      fieldErrors: { [field]: friendlyMessage },
     });
   });
 

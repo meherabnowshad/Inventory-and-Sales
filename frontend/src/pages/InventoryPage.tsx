@@ -57,10 +57,19 @@ export function InventoryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const canManageProducts = hasRole(['Administrator', 'Store Staff']);
-  const notice = typeof location.state?.notice === 'string' ? location.state.notice : null;
+  const [noticeState] = useState(() => ({
+    notice: typeof location.state?.notice === 'string' ? location.state.notice : null,
+    path: `${location.pathname}${location.search}`,
+  }));
   const [products, setProducts] = useState<ProductItem[]>(MOCK_PRODUCTS);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeBanner, setActiveBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (noticeState.notice) {
+      navigate(noticeState.path, { replace: true, state: null });
+    }
+  }, [navigate, noticeState]);
 
   useEffect(() => {
     let active = true;
@@ -103,12 +112,12 @@ export function InventoryPage() {
         )}
       </div>
 
-      {notice && (
+      {noticeState.notice && (
         <div
           role="status"
           className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
         >
-          {notice}
+          {noticeState.notice}
         </div>
       )}
 

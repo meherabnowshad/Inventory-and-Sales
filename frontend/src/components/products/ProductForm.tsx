@@ -5,7 +5,7 @@ import {
   type CreateProductInput,
   type Product,
 } from '../../services/products';
-import { parseProductApiIssue } from '../../utils/apiErrors';
+import { parseProductApiIssue, PRODUCT_VALIDATION_MESSAGES } from '../../utils/apiErrors';
 
 const MAX_PRICE = 9999999.99;
 const MAX_INT = 2147483647;
@@ -52,11 +52,13 @@ const initialFormValues = (values?: ProductFormInitialValues): FormValues => ({
   isActive: values?.isActive ?? true,
 });
 
-function priceDecimalPlaces(value: string): number {
-  const [mantissa, exponentText] = value.toLowerCase().split('e');
-  const decimalPlaces = mantissa.split('.')[1]?.length ?? 0;
-  const exponent = exponentText === undefined ? 0 : Number(exponentText);
-  return Math.max(0, decimalPlaces - exponent);
+const PRICE_PATTERN = /^\d+(\.\d{1,2})?$/;
+const NEGATIVE_PRICE_PATTERN = /^-\d+(\.\d{1,2})?$/;
+const INTEGER_PATTERN = /^\d+$/;
+
+function validPriceNumber(value: string): number | undefined {
+  const raw = value.trim();
+  return PRICE_PATTERN.test(raw) ? Number(raw) : undefined;
 }
 
 function validate(values: FormValues): FieldErrors {
@@ -64,39 +66,40 @@ function validate(values: FormValues): FieldErrors {
   const sku = values.sku.trim();
   const name = values.name.trim();
 
-  if (!sku) errors.sku = 'sku should not be empty';
-  else if (sku.length > 40) errors.sku = 'sku must be shorter than or equal to 40 characters';
+  if (!sku) errors.sku = PRODUCT_VALIDATION_MESSAGES.sku.required;
+  else if (sku.length > 40) errors.sku = PRODUCT_VALIDATION_MESSAGES.sku.maxLength;
 
-  if (!name) errors.name = 'name should not be empty';
-  else if (name.length > 120) errors.name = 'name must be shorter than or equal to 120 characters';
+  if (!name) errors.name = PRODUCT_VALIDATION_MESSAGES.name.required;
+  else if (name.length > 120) errors.name = PRODUCT_VALIDATION_MESSAGES.name.maxLength;
 
-  const categoryId = Number(values.categoryId);
-  if (!values.categoryId || !Number.isInteger(categoryId))
-    errors.categoryId = 'categoryId must be an integer number';
-  else if (categoryId < 1) errors.categoryId = 'categoryId must not be less than 1';
-  else if (categoryId > MAX_INT)
-    errors.categoryId = `categoryId must not be greater than ${MAX_INT}`;
+  const rawCategoryId = values.categoryId.trim();
+  const categoryId = Number(rawCategoryId);
+  if (!rawCategoryId) errors.categoryId = PRODUCT_VALIDATION_MESSAGES.categoryId.required;
+  else if (!Number.isInteger(categoryId))
+    errors.categoryId = PRODUCT_VALIDATION_MESSAGES.categoryId.integer;
+  else if (categoryId < 1) errors.categoryId = PRODUCT_VALIDATION_MESSAGES.categoryId.min;
+  else if (categoryId > MAX_INT) errors.categoryId = PRODUCT_VALIDATION_MESSAGES.categoryId.max;
 
   const validatePrice = (field: 'purchasePrice' | 'sellingPrice') => {
     const raw = values[field].trim();
-    const price = Number(raw);
-    if (!raw || !Number.isFinite(price) || priceDecimalPlaces(raw) > 2) {
-      errors[field] = `${field} must be a number conforming to the specified constraints`;
-    } else if (price < 0) {
-      errors[field] = `${field} must not be less than 0`;
-    } else if (price > MAX_PRICE) {
-      errors[field] = `${field} must not be greater than ${MAX_PRICE}`;
+    const messages = PRODUCT_VALIDATION_MESSAGES[field];
+    if (!PRICE_PATTERN.test(raw)) {
+      errors[field] = NEGATIVE_PRICE_PATTERN.test(raw) ? messages.range : messages.number;
+      return;
     }
+    const price = Number(raw);
+    if (price > MAX_PRICE) errors[field] = messages.range;
   };
   validatePrice('purchasePrice');
   validatePrice('sellingPrice');
 
   const rawMinStock = values.minStock.trim();
-  const minStock = Number(rawMinStock);
-  if (!rawMinStock || !Number.isInteger(minStock))
-    errors.minStock = 'minStock must be an integer number';
-  else if (minStock < 0) errors.minStock = 'minStock must not be less than 0';
-  else if (minStock > MAX_INT) errors.minStock = `minStock must not be greater than ${MAX_INT}`;
+  if (!INTEGER_PATTERN.test(rawMinStock)) {
+    errors.minStock = PRODUCT_VALIDATION_MESSAGES.minStock.integer;
+  } else {
+    const minStock = Number(rawMinStock);
+    if (minStock > MAX_INT) errors.minStock = PRODUCT_VALIDATION_MESSAGES.minStock.max;
+  }
 
   return errors;
 }
@@ -139,11 +142,11 @@ export function ProductForm({
     !categoriesLoading &&
     !categoriesError &&
     (activeCategories.length > 0 || (editMode && currentCategory !== null));
-  const purchasePrice = Number(values.purchasePrice);
-  const sellingPrice = Number(values.sellingPrice);
+  const purchasePrice = validPriceNumber(values.purchasePrice);
+  const sellingPrice = validPriceNumber(values.sellingPrice);
   const belowCost =
-    values.purchasePrice.trim() !== '' &&
-    values.sellingPrice.trim() !== '' &&
+    purchasePrice !== undefined &&
+    sellingPrice !== undefined &&
     Number.isFinite(purchasePrice) &&
     Number.isFinite(sellingPrice) &&
     sellingPrice < purchasePrice;

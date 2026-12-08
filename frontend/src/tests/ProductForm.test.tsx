@@ -109,35 +109,35 @@ describe('ProductForm (IMS-11.2)', () => {
     expect(productsApi.fetchActiveCategories).toHaveBeenCalledOnce();
   });
 
-  it('shows the DTO validation messages for all required fields', async () => {
+  it('shows friendly validation messages for all required fields', async () => {
     const onSave = vi.fn().mockResolvedValue(product);
     renderProductForm(onSave);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Save product' }));
 
-    expect(await screen.findByText('sku should not be empty')).toBeInTheDocument();
-    expect(screen.getByText('name should not be empty')).toBeInTheDocument();
-    expect(screen.getByText('categoryId must be an integer number')).toBeInTheDocument();
+    expect(await screen.findByText('SKU is required.')).toBeInTheDocument();
+    expect(screen.getByText('Product name is required.')).toBeInTheDocument();
+    expect(screen.getByText('Category is required.')).toBeInTheDocument();
     expect(
-      screen.getByText('purchasePrice must be a number conforming to the specified constraints'),
+      screen.getByText('Purchase price must be a number with up to 2 decimals.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('sellingPrice must be a number conforming to the specified constraints'),
+      screen.getByText('Selling price must be a number with up to 2 decimals.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('minStock must be an integer number')).toBeInTheDocument();
+    expect(
+      screen.getByText('Minimum stock must be a whole number, 0 or more.'),
+    ).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it('uses the DTO message when a price has more than two decimal places', async () => {
+  it('uses the friendly message when a price has more than two decimal places', async () => {
     renderProductForm();
     await fillValidForm('1.234', '2');
 
     fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
 
     expect(
-      await screen.findByText(
-        'purchasePrice must be a number conforming to the specified constraints',
-      ),
+      await screen.findByText('Purchase price must be a number with up to 2 decimals.'),
     ).toBeInTheDocument();
   });
 
@@ -182,7 +182,7 @@ describe('ProductForm (IMS-11.2)', () => {
     });
   });
 
-  it('rejects overlong names with the backend validation message', async () => {
+  it('rejects overlong names with a friendly validation message', async () => {
     const onSave = vi.fn().mockResolvedValue(product);
     renderProductForm(onSave);
     await fillValidForm();
@@ -193,32 +193,62 @@ describe('ProductForm (IMS-11.2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
 
     expect(
-      await screen.findByText('name must be shorter than or equal to 120 characters'),
+      await screen.findByText('Product name must be 120 characters or fewer.'),
     ).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['-1', 'sellingPrice must not be less than 0'],
-    ['not a price', 'sellingPrice must be a number conforming to the specified constraints'],
-    ['1.234', 'sellingPrice must be a number conforming to the specified constraints'],
-    ['10000000', 'sellingPrice must not be greater than 9999999.99'],
-  ])('rejects selling price %s with the backend validation message', async (value, message) => {
+    ['purchasePrice', '-1'],
+    ['sellingPrice', '-1'],
+    ['purchasePrice', 'not a price'],
+    ['sellingPrice', 'not a price'],
+    ['purchasePrice', '0x10'],
+    ['sellingPrice', '0x10'],
+    ['purchasePrice', '1e3'],
+    ['sellingPrice', '1e3'],
+    ['purchasePrice', 'Infinity'],
+    ['sellingPrice', 'Infinity'],
+    ['purchasePrice', 'NaN'],
+    ['sellingPrice', 'NaN'],
+    ['purchasePrice', '1,000'],
+    ['sellingPrice', '1,000'],
+    ['purchasePrice', '+5'],
+    ['sellingPrice', '+5'],
+    ['purchasePrice', '.5'],
+    ['sellingPrice', '.5'],
+    ['purchasePrice', '12.'],
+    ['sellingPrice', '12.'],
+    ['purchasePrice', '1.234'],
+    ['sellingPrice', '1.234'],
+    ['purchasePrice', '12.345'],
+    ['sellingPrice', '12.345'],
+    ['purchasePrice', '10000000'],
+    ['sellingPrice', '10000000'],
+  ] as const)('rejects price %s value %s with a friendly message', async (field, value) => {
     const onSave = vi.fn().mockResolvedValue(product);
     renderProductForm(onSave);
-    await fillValidForm('25', value);
+    await fillValidForm();
+    const label = field === 'purchasePrice' ? fieldLabels.purchasePrice : fieldLabels.sellingPrice;
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
 
+    const priceName = field === 'purchasePrice' ? 'Purchase price' : 'Selling price';
+    const message =
+      value === '-1' || value === '10000000'
+        ? `${priceName} must be between 0 and 9,999,999.99.`
+        : `${priceName} must be a number with up to 2 decimals.`;
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['1.5', 'minStock must be an integer number'],
-    ['-1', 'minStock must not be less than 0'],
-    ['  ', 'minStock must be an integer number'],
-  ])('rejects minimum stock %s with the backend validation message', async (value, message) => {
+    ['0x10', 'Minimum stock must be a whole number, 0 or more.'],
+    ['1.5', 'Minimum stock must be a whole number, 0 or more.'],
+    ['-1', 'Minimum stock must be a whole number, 0 or more.'],
+    ['  ', 'Minimum stock must be a whole number, 0 or more.'],
+  ])('rejects minimum stock %s with a friendly message', async (value, message) => {
     const onSave = vi.fn().mockResolvedValue(product);
     renderProductForm(onSave);
     await fillValidForm();
@@ -228,6 +258,33 @@ describe('ProductForm (IMS-11.2)', () => {
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it.each(['0.5', '12', '12.5', '12.50'])('accepts price input %s', async (value) => {
+    const onSave = vi.fn().mockResolvedValue(product);
+    renderProductForm(onSave);
+    await fillValidForm(value, '35');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ purchasePrice: Number(value) }),
+      );
+    });
+  });
+
+  it('accepts a whole-number minimum stock input', async () => {
+    const onSave = vi.fn().mockResolvedValue(product);
+    renderProductForm(onSave);
+    await fillValidForm();
+    fireEvent.change(screen.getByLabelText(fieldLabels.minimumStock), { target: { value: '12' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ minStock: 12 }));
+    });
   });
 
   it('shows SKU_TAKEN under the SKU field and keeps entered values', async () => {
@@ -336,6 +393,7 @@ describe('ProductForm (IMS-11.2)', () => {
 
   it('hides the New product button from Sales Staff', () => {
     vi.spyOn(authContext, 'useAuth').mockReturnValue({
+      user: { role: 'Sales Staff' },
       hasRole: () => false,
     } as unknown as ReturnType<typeof authContext.useAuth>);
     vi.spyOn(api, 'fetchProducts').mockResolvedValue([]);
@@ -352,6 +410,7 @@ describe('ProductForm (IMS-11.2)', () => {
   it('returns to the inventory list and shows a success message after creating a product', async () => {
     vi.spyOn(productsApi, 'createProduct').mockResolvedValue(product);
     vi.spyOn(authContext, 'useAuth').mockReturnValue({
+      user: { role: 'Administrator' },
       hasRole: () => true,
     } as unknown as ReturnType<typeof authContext.useAuth>);
     vi.spyOn(api, 'fetchProducts').mockResolvedValue([]);

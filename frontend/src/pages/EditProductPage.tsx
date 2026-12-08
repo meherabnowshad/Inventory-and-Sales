@@ -73,7 +73,7 @@ export function EditProductPage() {
         )}
         {notFound && (
           <p role="alert" className="text-sm text-zinc-600">
-            This product may have been removed.
+            Product not found.
           </p>
         )}
         <Link

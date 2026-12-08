@@ -12,23 +12,90 @@ export type ProductApiIssue =
 
 type ApiRecord = Record<string, unknown>;
 
-const PRODUCT_FIELDS = new Set([
-  'sku',
-  'name',
-  'categoryId',
-  'purchasePrice',
-  'sellingPrice',
-  'minStock',
-  'isActive',
-]);
+export const PRODUCT_VALIDATION_MESSAGES = {
+  sku: {
+    required: 'SKU is required.',
+    maxLength: 'SKU must be 40 characters or fewer.',
+    api: {
+      'sku must be a string': 'SKU must be text.',
+      'sku should not be empty': 'SKU is required.',
+      'sku must be shorter than or equal to 40 characters': 'SKU must be 40 characters or fewer.',
+    },
+  },
+  name: {
+    required: 'Product name is required.',
+    maxLength: 'Product name must be 120 characters or fewer.',
+    api: {
+      'name must be a string': 'Product name must be text.',
+      'name should not be empty': 'Product name is required.',
+      'name must be shorter than or equal to 120 characters':
+        'Product name must be 120 characters or fewer.',
+    },
+  },
+  categoryId: {
+    required: 'Category is required.',
+    integer: 'Category must be a whole number.',
+    min: 'Category must be at least 1.',
+    max: 'Category value is too large.',
+    api: {
+      'categoryId must be an integer number': 'Category is required.',
+      'categoryId must not be less than 1': 'Category must be at least 1.',
+      'categoryId must not be greater than 2147483647': 'Category value is too large.',
+    },
+  },
+  purchasePrice: {
+    number: 'Purchase price must be a number with up to 2 decimals.',
+    range: 'Purchase price must be between 0 and 9,999,999.99.',
+    api: {
+      'purchasePrice must be a number conforming to the specified constraints':
+        'Purchase price must be a number with up to 2 decimals.',
+      'purchasePrice must not be less than 0': 'Purchase price must be between 0 and 9,999,999.99.',
+      'purchasePrice must not be greater than 9999999.99':
+        'Purchase price must be between 0 and 9,999,999.99.',
+    },
+  },
+  sellingPrice: {
+    number: 'Selling price must be a number with up to 2 decimals.',
+    range: 'Selling price must be between 0 and 9,999,999.99.',
+    api: {
+      'sellingPrice must be a number conforming to the specified constraints':
+        'Selling price must be a number with up to 2 decimals.',
+      'sellingPrice must not be less than 0': 'Selling price must be between 0 and 9,999,999.99.',
+      'sellingPrice must not be greater than 9999999.99':
+        'Selling price must be between 0 and 9,999,999.99.',
+    },
+  },
+  minStock: {
+    integer: 'Minimum stock must be a whole number, 0 or more.',
+    max: 'Minimum stock must be 2,147,483,647 or less.',
+    api: {
+      'minStock must be an integer number': 'Minimum stock must be a whole number, 0 or more.',
+      'minStock must not be less than 0': 'Minimum stock must be a whole number, 0 or more.',
+      'minStock must not be greater than 2147483647':
+        'Minimum stock must be 2,147,483,647 or less.',
+    },
+  },
+  isActive: {
+    api: {
+      'isActive must be a boolean value': 'Product status must be active or inactive.',
+    },
+  },
+} as const;
+
+type ProductField = keyof typeof PRODUCT_VALIDATION_MESSAGES;
 
 function asRecord(value: unknown): ApiRecord | undefined {
   return typeof value === 'object' && value !== null ? (value as ApiRecord) : undefined;
 }
 
-function fieldFromMessage(message: string): string | undefined {
+function fieldFromMessage(message: string): ProductField | undefined {
   const firstWord = message.trimStart().split(/\s+/, 1)[0];
-  return PRODUCT_FIELDS.has(firstWord) ? firstWord : undefined;
+  return firstWord in PRODUCT_VALIDATION_MESSAGES ? (firstWord as ProductField) : undefined;
+}
+
+function friendlyFieldMessage(field: ProductField, message: string): string {
+  const fieldMessages: Readonly<Record<string, string>> = PRODUCT_VALIDATION_MESSAGES[field].api;
+  return fieldMessages[message] ?? message;
 }
 
 function warningFrom(value: unknown): ProductWarning | undefined {
@@ -111,7 +178,8 @@ export function parseProductApiIssue(error: unknown): ProductApiIssue {
   for (const message of messages) {
     const messageField = fieldFromMessage(message);
     if (messageField) {
-      fieldErrors[messageField] = fieldErrors[messageField] ?? message;
+      fieldErrors[messageField] =
+        fieldErrors[messageField] ?? friendlyFieldMessage(messageField, message);
     } else {
       generalMessages.push(message);
     }

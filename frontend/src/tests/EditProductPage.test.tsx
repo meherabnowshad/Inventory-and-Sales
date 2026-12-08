@@ -295,6 +295,7 @@ describe('EditProductPage (IMS-11.3)', () => {
     renderEditPage();
 
     expect(await screen.findByRole('heading', { name: 'Product not found' })).toBeInTheDocument();
+    expect(await screen.findByText('Product not found.')).toBeInTheDocument();
   });
 
   it('shows a generic load error for other API failures', async () => {
