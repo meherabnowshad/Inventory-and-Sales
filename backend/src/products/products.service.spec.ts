@@ -9,6 +9,7 @@ import {
 import { Prisma, Product } from '@prisma/client';
 import { ProductsService } from './products.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { UserRole } from '../auth/constants/roles';
 
 // Logic of ProductsService with a fake Prisma, so no database is needed (IMS-10)
 // The same rules are also tried against the real database in test/products.e2e.spec.ts
@@ -222,10 +223,14 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
       );
     });
 
-    const list = (query: Record<string, unknown> = {}) =>
-      service.findAll({ status: 'all', sort: 'name', order: 'asc', page: 1, size: 20, ...query });
+    // an Administrator by default; status 'all' so the filters below are checked on their own
+    const list = (query: Record<string, unknown> = {}, role: string = UserRole.Administrator) =>
+      service.findAll(
+        { status: 'all', sort: 'name', order: 'asc', page: 1, pageSize: 20, ...query },
+        role,
+      );
 
-    it('with no filter: every product, sorted by name then id, first 20', async () => {
+    it('with status=all and no filter: every product, sorted by name then id, first 20', async () => {
       await list();
       expect(findArgs()).toMatchObject({
         where: {},
@@ -236,11 +241,12 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
       expect(count).toHaveBeenCalledWith({ where: {} });
     });
 
-    it('answers { items, page, size, total }, with the category name and the low-stock marker', async () => {
+    it('answers { items, page, pageSize, total }, with the category name and the low-stock marker', async () => {
       count.mockResolvedValue(57);
       const result = await list({ page: 2 });
 
-      expect(result).toMatchObject({ page: 2, size: 20, total: 57 });
+      expect(result).toMatchObject({ page: 2, pageSize: 20, total: 57 });
+      expect(result).not.toHaveProperty('size');
       expect(result.items).toHaveLength(1);
       expect(result.items[0]).toMatchObject({
         id: 41,
@@ -346,14 +352,15 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
       expect(findArgs().orderBy).toEqual([first, { id: 'asc' }]);
     });
 
-    it('turns page and size into skip and take', async () => {
-      await list({ page: 3, size: 5 });
+    it('turns page and pageSize into skip and take', async () => {
+      await list({ page: 3, pageSize: 5 });
       expect(findArgs()).toMatchObject({ skip: 10, take: 5 });
     });
 
-    it('uses page 1, size 20 and name order when the values are missing', async () => {
-      await service.findAll({} as never);
+    it('uses active products, page 1, pageSize 20 and name order when the values are missing', async () => {
+      await service.findAll({} as never, UserRole.Administrator);
       expect(findArgs()).toMatchObject({
+        where: { isActive: true },
         skip: 0,
         take: 20,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -363,7 +370,7 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
     it('a page past the end is an empty list, not an error, and still reports the total', async () => {
       findMany.mockResolvedValue([]);
       count.mockResolvedValue(3);
-      expect(await list({ page: 9 })).toEqual({ items: [], page: 9, size: 20, total: 3 });
+      expect(await list({ page: 9 })).toEqual({ items: [], page: 9, pageSize: 20, total: 3 });
     });
 
     it('runs the page and the count in one transaction', async () => {
@@ -378,18 +385,101 @@ describe('ProductsService (IMS-10 | FR-PRD-01 to FR-PRD-05)', () => {
         { code: 'SELLING_BELOW_PURCHASE', message: 'Selling price is below purchase price' },
       ]);
     });
+
+    // BA decision on IMS-12: status=inactive and status=all are for Administrator and Store Staff;
+    // Sales Staff always gets active products, and any other status is ignored (no error)
+    describe('status by role', () => {
+      it.each([UserRole.Administrator, UserRole.StoreStaff])(
+        '%s may list inactive products and all products',
+        async (role) => {
+          await list({ status: 'inactive' }, role);
+          expect(findArgs().where).toEqual({ isActive: false });
+          findMany.mockClear();
+          await list({ status: 'all' }, role);
+          expect(findArgs().where).toEqual({});
+        },
+      );
+
+      it.each(['active', 'inactive', 'all'])(
+        'Sales Staff with status=%s still gets active products only, without an error',
+        async (status) => {
+          await list({ status }, UserRole.SalesStaff);
+          expect(findArgs().where).toEqual({ isActive: true });
+          expect(count).toHaveBeenCalledWith({ where: { isActive: true } });
+        },
+      );
+
+      it('a role the service does not know is treated like Sales Staff: active only', async () => {
+        await list({ status: 'all' }, 'Auditor');
+        expect(findArgs().where).toEqual({ isActive: true });
+      });
+    });
+
+    // BA decision on IMS-12: Sales Staff must not see the purchase price; the field is left out, not null
+    describe('purchase price by role', () => {
+      const belowCost = () =>
+        findMany.mockResolvedValue([listRow({ sellingPrice: new Prisma.Decimal('600.00') })]);
+
+      it.each([UserRole.Administrator, UserRole.StoreStaff])(
+        '%s sees purchasePrice and the below-cost warning',
+        async (role) => {
+          belowCost();
+          const [item] = (await list({}, role)).items;
+          expect(item.purchasePrice).toBe('700.00');
+          expect(item.warnings).toHaveLength(1);
+        },
+      );
+
+      it('Sales Staff gets no purchasePrice key at all, and no below-cost warning that would hint at it', async () => {
+        belowCost();
+        const [item] = (await list({}, UserRole.SalesStaff)).items;
+        expect(item).not.toHaveProperty('purchasePrice');
+        expect(item).not.toHaveProperty('warnings');
+        expect(item).toMatchObject({ sku: 'KB-K120', sellingPrice: '600.00', stockQty: 47 });
+      });
+
+      it('a role the service does not know sees no purchasePrice either (allow-list)', async () => {
+        const [item] = (await list({}, 'Auditor')).items;
+        expect(item).not.toHaveProperty('purchasePrice');
+      });
+    });
   });
 
   describe('findOne', () => {
     it('returns the product', async () => {
-      const res = await service.findOne(41);
+      const res = await service.findOne(41, UserRole.Administrator);
       expect(prisma.product.findUnique).toHaveBeenCalledWith({ where: { id: 41n } });
       expect(res.sku).toBe('KB-K120');
     });
 
     it('answers 404 when it does not exist', async () => {
       prisma.product.findUnique.mockResolvedValue(null);
-      await expect(service.findOne(999)).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.findOne(999, UserRole.Administrator)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
+    });
+
+    // BA decision on IMS-12: the same rule as the list
+    it.each([UserRole.Administrator, UserRole.StoreStaff])(
+      '%s sees purchasePrice',
+      async (role) => {
+        expect(await service.findOne(41, role)).toMatchObject({ purchasePrice: '700.00' });
+      },
+    );
+
+    it('Sales Staff gets no purchasePrice key and no below-cost warning', async () => {
+      prisma.product.findUnique.mockResolvedValue(
+        row({ sellingPrice: new Prisma.Decimal('600.00') }),
+      );
+      const res = await service.findOne(41, UserRole.SalesStaff);
+      expect(res).not.toHaveProperty('purchasePrice');
+      expect(res).not.toHaveProperty('warnings');
+      expect(res).toMatchObject({ sku: 'KB-K120', sellingPrice: '600.00' });
+    });
+
+    it('an inactive product can still be opened by id, also by Sales Staff (product data only)', async () => {
+      prisma.product.findUnique.mockResolvedValue(row({ isActive: false }));
+      expect(await service.findOne(41, UserRole.SalesStaff)).toMatchObject({ isActive: false });
     });
   });
 

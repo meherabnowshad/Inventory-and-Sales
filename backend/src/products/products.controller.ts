@@ -20,16 +20,18 @@ export class ProductsController {
     return this.productsService.create(dto, BigInt(req.user.id));
   }
 
-  // IMS-12 | FR-PRD-06: ?q=&categoryId=&status=&lowStock=&sort=&order=&page=&size=
-  // No @Roles: every logged-in role reads the catalog (engineering spec section 4: "Read all")
+  // IMS-12 | FR-PRD-06: ?q=&categoryId=&status=&lowStock=&sort=&order=&page=&pageSize=
+  // No @Roles: every logged-in role reads the catalog (engineering spec section 4: "Read all").
+  // The role decides what is shown: Sales Staff gets active products only and no purchase price
   @Get()
-  findAll(@Query() query: ListProductsQueryDto) {
-    return this.productsService.findAll(query);
+  findAll(@Query() query: ListProductsQueryDto, @Req() req: { user: AuthUserResponse }) {
+    return this.productsService.findAll(query, req.user.role);
   }
 
+  // Read by all roles; Sales Staff gets no purchase price (BA decision on IMS-12)
   @Get(':id')
-  findOne(@Param('id', ParseIdPipe) id: number) {
-    return this.productsService.findOne(id);
+  findOne(@Param('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
+    return this.productsService.findOne(id, req.user.role);
   }
 
   @Patch(':id')

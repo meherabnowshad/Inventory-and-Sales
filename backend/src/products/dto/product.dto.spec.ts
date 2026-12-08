@@ -170,13 +170,13 @@ describe('Product DTO validation (IMS-10)', () => {
     const parse = (query: Record<string, unknown>) =>
       pipe.transform(query, queryMeta) as Promise<ListProductsQueryDto>;
 
-    it('fills the defaults: status all, sort name asc, page 1, size 20', async () => {
+    it('fills the defaults: status active, sort name asc, page 1, pageSize 20', async () => {
       expect(await parse({})).toMatchObject({
-        status: 'all',
+        status: 'active',
         sort: 'name',
         order: 'asc',
         page: 1,
-        size: 20,
+        pageSize: 20,
       });
     });
 
@@ -189,7 +189,7 @@ describe('Product DTO validation (IMS-10)', () => {
         sort: 'stock',
         order: 'desc',
         page: '2',
-        size: '100',
+        pageSize: '100',
       });
       expect(dto).toMatchObject({
         q: 'k120',
@@ -199,7 +199,7 @@ describe('Product DTO validation (IMS-10)', () => {
         sort: 'stock',
         order: 'desc',
         page: 2,
-        size: 100,
+        pageSize: 100,
       });
     });
 
@@ -207,10 +207,16 @@ describe('Product DTO validation (IMS-10)', () => {
       expect((await parse({ lowStock: 'false' })).lowStock).toBe(false);
     });
 
-    it('accepts the edges: page 1 and MAX_PAGE, size 1 and 100, q of 120 characters', async () => {
-      await expect(parse({ page: '1', size: '1' })).resolves.toBeDefined();
-      await expect(parse({ page: String(MAX_PAGE), size: '100' })).resolves.toBeDefined();
+    it('accepts the edges: page 1 and MAX_PAGE, pageSize 1 and 100, q of 120 characters', async () => {
+      await expect(parse({ page: '1', pageSize: '1' })).resolves.toBeDefined();
+      await expect(parse({ page: String(MAX_PAGE), pageSize: '100' })).resolves.toBeDefined();
       await expect(parse({ q: 'a'.repeat(120) })).resolves.toBeDefined();
+    });
+
+    it('the old name "size" is not a parameter any more: dropped, pageSize stays 20', async () => {
+      const dto = await parse({ size: '5' });
+      expect(dto).not.toHaveProperty('size');
+      expect(dto.pageSize).toBe(20);
     });
 
     it('drops unknown parameters (whitelist)', async () => {
@@ -227,9 +233,10 @@ describe('Product DTO validation (IMS-10)', () => {
       ['page', 'abc'],
       ['page', String(MAX_PAGE + 1)],
       ['page', '1e20'], // would reach the database as a huge OFFSET
-      ['size', '0'],
-      ['size', '101'],
-      ['size', '1000000'],
+      ['pageSize', '0'],
+      ['pageSize', '101'],
+      ['pageSize', '1000000'],
+      ['pageSize', 'abc'],
       ['categoryId', '0'],
       ['categoryId', 'abc'],
       ['categoryId', '2147483648'], // past the 32-bit INT column

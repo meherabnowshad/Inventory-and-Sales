@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, Product } from '@prisma/client';
 import { writeAudit } from '../audit/write-audit';
+import { UserRole } from '../auth/constants/roles';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ListProductsQueryDto, ProductSort } from './dto/list-products-query.dto';
@@ -26,19 +27,29 @@ const PRODUCT_SORT_FIELDS: Record<ProductSort, 'name' | 'sku' | 'stockQty'> = {
   stock: 'stockQty',
 };
 
+// BA decision on IMS-12: who may see the purchase price. An allow-list, so a role added later sees no
+// cost until someone decides it should. Sales Staff is left out
+const ROLES_THAT_SEE_COST: readonly string[] = [UserRole.Administrator, UserRole.StoreStaff];
+
+// BA decision on IMS-12: who may list inactive products (status=inactive or status=all), to find and
+// reactivate them. The same two roles that may edit products (IMS-10)
+const ROLES_THAT_SEE_INACTIVE: readonly string[] = [UserRole.Administrator, UserRole.StoreStaff];
+
 @Injectable()
 export class ProductsService {
   constructor(private readonly prisma: PrismaService) {}
 
   // id and createdBy are BigInt, which JSON cannot serialise: id becomes a number, createdBy is left out.
-  // Prices are sent as strings with 2 decimals ("950.00"), as in the SRS examples
-  private toResponse(p: Product) {
+  // Prices are sent as strings with 2 decimals ("950.00"), as in the SRS examples.
+  // showCost = false (Sales Staff, BA decision on IMS-12) leaves purchasePrice out of the response, not
+  // null. The below-cost warning goes too: it would tell the reader that the cost is above the price
+  private toResponse(p: Product, showCost: boolean) {
     return {
       id: Number(p.id),
       sku: p.sku,
       name: p.name,
       categoryId: p.categoryId,
-      purchasePrice: p.purchasePrice.toFixed(2),
+      ...(showCost && { purchasePrice: p.purchasePrice.toFixed(2) }),
       sellingPrice: p.sellingPrice.toFixed(2),
       minStock: p.minStock,
       stockQty: p.stockQty,
@@ -46,7 +57,9 @@ export class ProductsService {
       createdAt: p.createdAt,
       updatedAt: p.updatedAt,
       // FR-PRD-03: selling below purchase is allowed, the client only gets a warning
-      warnings: p.sellingPrice.lt(p.purchasePrice) ? [BELOW_COST_WARNING] : [],
+      ...(showCost && {
+        warnings: p.sellingPrice.lt(p.purchasePrice) ? [BELOW_COST_WARNING] : [],
+      }),
     };
   }
 
@@ -102,7 +115,8 @@ export class ProductsService {
           createdBy,
         },
       });
-      return this.toResponse(product);
+      // only Administrator and Store Staff can call POST (@Roles in the controller), so the cost is shown
+      return this.toResponse(product, true);
     } catch (e) {
       this.rethrowIfSkuTaken(e);
     }
@@ -110,17 +124,21 @@ export class ProductsService {
 
   // GET /api/products (IMS-12 | FR-PRD-06): the catalog list, 20 per page by default.
   // Every value from the query string reaches the database as a bound parameter through Prisma, never
-  // as SQL text (NFR-SEC-02). Read by all roles, like GET /products/:id
-  async findAll(query: ListProductsQueryDto) {
+  // as SQL text (NFR-SEC-02). Read by all roles, like GET /products/:id.
+  // role = role name of the logged-in user, passed in by ProductsController
+  async findAll(query: ListProductsQueryDto, role: string) {
     const page = query.page ?? 1;
-    const size = query.size ?? 20;
+    const pageSize = query.pageSize ?? 20;
+    // BA decision on IMS-12: active by default. Sales Staff always gets active products only: a status
+    // other than active from Sales Staff is ignored (no error)
+    const status = ROLES_THAT_SEE_INACTIVE.includes(role) ? (query.status ?? 'active') : 'active';
     // LIKE treats % and _ as wildcards and \ as the escape character. Escape them, so a search for
     // "50%" finds "50%" and not every product. Same rule as the suppliers list
     const searchTerm = query.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
 
     const where: Prisma.ProductWhereInput = {
-      ...(query.status === 'active' && { isActive: true }),
-      ...(query.status === 'inactive' && { isActive: false }),
+      ...(status === 'active' && { isActive: true }),
+      ...(status === 'inactive' && { isActive: false }),
       ...(query.categoryId !== undefined && { categoryId: query.categoryId }),
       // BR-10, decision Q6: low = stock strictly below the threshold (stock_qty < min_stock),
       // the same condition as the partial index products_low_stock
@@ -146,31 +164,34 @@ export class ProductsService {
         where,
         include: { category: { select: { name: true } } },
         orderBy: [{ [sortField]: order }, { id: 'asc' }],
-        skip: (page - 1) * size,
-        take: size,
+        skip: (page - 1) * pageSize,
+        take: pageSize,
       }),
       this.prisma.product.count({ where }),
     ]);
 
+    const showCost = ROLES_THAT_SEE_COST.includes(role);
     return {
       items: rows.map((p) => ({
-        ...this.toResponse(p),
+        ...this.toResponse(p, showCost),
         categoryName: p.category.name,
         // BR-10: the list shows a low-stock marker
         lowStock: p.stockQty < p.minStock,
       })),
       page,
-      size,
+      pageSize,
       total,
     };
   }
 
-  async findOne(id: number) {
+  // GET /api/products/:id. role = role name of the logged-in user: Sales Staff gets no purchasePrice
+  // (BA decision on IMS-12). Product data only: the last 10 movements (FR-PRD-07) belong to IMS-27
+  async findOne(id: number, role: string) {
     const product = await this.prisma.product.findUnique({ where: { id: BigInt(id) } });
     if (!product) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return this.toResponse(product);
+    return this.toResponse(product, ROLES_THAT_SEE_COST.includes(role));
   }
 
   // PATCH covers three requirements:
@@ -260,7 +281,8 @@ export class ProductsService {
         }
         return updated;
       });
-      return this.toResponse(product);
+      // only Administrator and Store Staff can call PATCH (@Roles in the controller), so the cost is shown
+      return this.toResponse(product, true);
     } catch (e) {
       // the row can be deleted between findUnique and update: answer 404, not 500
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2025') {

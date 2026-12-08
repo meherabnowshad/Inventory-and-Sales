@@ -25,11 +25,18 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
   const tag = `L12x${run}`; // a word only this run's products contain
 
   const http = () => request(app.getHttpServer());
-  const list = (query: Record<string, string | number | boolean> = {}, token = tokens.admin) =>
+  // the list of this run's category, exactly as given: no status is added
+  const raw = (query: Record<string, string | number | boolean> = {}, token = tokens.admin) =>
     http()
       .get('/api/products')
       .query({ categoryId, ...query })
       .set('Authorization', `Bearer ${token}`);
+  // as an Administrator with status=all, so the search, filter, sort and paging cases see all five
+  // products. The default status and the role rules have their own cases below
+  const list = (query: Record<string, string | number | boolean> = {}, token = tokens.admin) =>
+    raw({ status: 'all', ...query }, token);
+  const detail = (id: number, token: string) =>
+    http().get(`/api/products/${id}`).set('Authorization', `Bearer ${token}`);
 
   // The five products of this run. stockQty and isActive are set straight in the database: no API
   // sets stock, and a stock movement would also lock the SKU and block clean-up
@@ -106,9 +113,9 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
 
   describe('roles (NFR-SEC-01): every role reads the catalog', () => {
     it.each(['admin', 'store', 'sales'] as const)('%s gets 200', async (role) => {
-      const res = await list({}, tokens[role]);
+      const res = await raw({}, tokens[role]);
       expect(res.status).toBe(200);
-      expect(res.body.total).toBe(5);
+      expect(res.body.total).toBe(4); // the four active products: active is the default
     });
 
     it('without a token the answer is 401 and no product is shown', async () => {
@@ -124,9 +131,10 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
   });
 
   describe('response shape', () => {
-    it('answers { items, page, size, total } with 20 per page by default', async () => {
+    it('answers { items, page, pageSize, total } with 20 per page by default', async () => {
       const res = await list();
-      expect(res.body).toMatchObject({ page: 1, size: 20, total: 5 });
+      expect(res.body).toMatchObject({ page: 1, pageSize: 20, total: 5 });
+      expect(res.body).not.toHaveProperty('size');
       expect(res.body.items).toHaveLength(5);
     });
 
@@ -217,7 +225,13 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
       expect(keysOf((await list({ status: 'inactive' })).body.items)).toEqual(['C']);
     });
 
-    it('status is all by default: inactive products stay listed (deactivated, never deleted)', async () => {
+    it('status is active by default: the inactive product is not listed (BA decision on IMS-12)', async () => {
+      const res = await raw();
+      expect(keysOf(res.body.items)).toEqual(['A', 'B', 'D', 'E']);
+      expect(res.body.total).toBe(4);
+    });
+
+    it('status=all lists inactive products too: deactivated, never deleted', async () => {
       expect(keysOf((await list()).body.items)).toContain('C');
     });
 
@@ -271,21 +285,25 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
 
   describe('pagination (FR-PRD-06, engineering spec section 4)', () => {
     it('walks the pages: every product once, none twice, total the same on each page', async () => {
-      const pages = await Promise.all([1, 2, 3].map((page) => list({ page, size: 2 })));
+      const pages = await Promise.all([1, 2, 3].map((page) => list({ page, pageSize: 2 })));
       expect(pages.map((r) => keysOf(r.body.items))).toEqual([['A', 'B'], ['C', 'D'], ['E']]);
       for (const r of pages) {
-        expect(r.body).toMatchObject({ size: 2, total: 5 });
+        expect(r.body).toMatchObject({ pageSize: 2, total: 5 });
       }
     });
 
     it('a page past the end is an empty list with the real total', async () => {
-      const res = await list({ page: 4, size: 2 });
+      const res = await list({ page: 4, pageSize: 2 });
       expect(res.status).toBe(200);
-      expect(res.body).toMatchObject({ items: [], page: 4, size: 2, total: 5 });
+      expect(res.body).toMatchObject({ items: [], page: 4, pageSize: 2, total: 5 });
     });
 
     it('accepts the largest page size, 100', async () => {
-      expect((await list({ size: 100 })).status).toBe(200);
+      expect((await list({ pageSize: 100 })).status).toBe(200);
+    });
+
+    it('the old name size is ignored: pageSize stays 20', async () => {
+      expect((await list({ size: 2 })).body).toMatchObject({ pageSize: 20, total: 5 });
     });
   });
 
@@ -293,7 +311,8 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
     it.each([
       ['page', '0'],
       ['page', '1e20'],
-      ['size', '101'],
+      ['pageSize', '101'],
+      ['pageSize', '0'],
       ['categoryId', '99999999999'],
       ['status', 'deleted'],
       ['lowStock', 'yes'],
@@ -322,10 +341,71 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
   });
 
   it('GET /api/products/:id still answers next to the list route', async () => {
-    const res = await http()
-      .get(`/api/products/${createdProductIds[0]}`)
-      .set('Authorization', `Bearer ${tokens.admin}`);
+    const res = await detail(createdProductIds[0], tokens.admin);
     expect(res.status).toBe(200);
     expect(res.body.sku).toBe(skuOf('A'));
+  });
+
+  // BA decisions on IMS-12, checked per role against the real stack (NFR-SEC-01)
+  describe('status by role (BA decision on IMS-12)', () => {
+    it.each(['admin', 'store'] as const)(
+      '%s may list inactive products and all products',
+      async (role) => {
+        expect(keysOf((await raw({ status: 'inactive' }, tokens[role])).body.items)).toEqual(['C']);
+        expect((await raw({ status: 'all' }, tokens[role])).body.total).toBe(5);
+      },
+    );
+
+    it.each(['inactive', 'all'])(
+      'Sales Staff asking for status=%s gets 200 with active products only',
+      async (status) => {
+        const res = await raw({ status }, tokens.sales);
+        expect(res.status).toBe(200);
+        expect(keysOf(res.body.items)).toEqual(['A', 'B', 'D', 'E']);
+        expect(res.body.total).toBe(4);
+      },
+    );
+
+    it('Sales Staff cannot reach the inactive product through search or filters either', async () => {
+      const res = await raw({ q: 'charlie', status: 'all' }, tokens.sales);
+      expect(res.body.total).toBe(0);
+    });
+  });
+
+  describe('purchase price by role (BA decision on IMS-12)', () => {
+    it.each(['admin', 'store'] as const)(
+      '%s sees purchasePrice in the list and the detail',
+      async (role) => {
+        const [item] = (await raw({ q: skuOf('A') }, tokens[role])).body.items;
+        expect(item.purchasePrice).toBe('100.00');
+        expect((await detail(createdProductIds[0], tokens[role])).body.purchasePrice).toBe(
+          '100.00',
+        );
+      },
+    );
+
+    it('Sales Staff gets no purchasePrice key in the list, not even null', async () => {
+      const res = await raw({}, tokens.sales);
+      expect(res.body.items).toHaveLength(4);
+      for (const item of res.body.items) {
+        expect(item).not.toHaveProperty('purchasePrice');
+        expect(item).not.toHaveProperty('warnings');
+        expect(item.sellingPrice).toBe('150.00');
+      }
+    });
+
+    it('Sales Staff gets no purchasePrice key in the detail either', async () => {
+      const res = await detail(createdProductIds[0], tokens.sales);
+      expect(res.status).toBe(200);
+      expect(res.body).not.toHaveProperty('purchasePrice');
+      expect(res.body).not.toHaveProperty('warnings');
+      expect(res.body).toMatchObject({ sku: skuOf('A'), sellingPrice: '150.00' });
+    });
+
+    it('the cost is nowhere in the raw Sales Staff body', async () => {
+      const res = await detail(createdProductIds[0], tokens.sales);
+      expect(res.text).not.toMatch(/purchase/i);
+      expect(res.text).not.toContain('100.00');
+    });
   });
 });

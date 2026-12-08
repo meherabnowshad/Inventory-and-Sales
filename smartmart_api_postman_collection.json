@@ -241,7 +241,7 @@
       "request": {
         "method": "GET",
         "header": [],
-        "description": "FR-PRD-06. All roles. Defaults: status=all, sort=name, order=asc, page=1, size=20. Answers { items, page, size, total }; each item has stockQty, minStock, lowStock and categoryName.",
+        "description": "FR-PRD-06. All roles. Defaults: status=active, sort=name, order=asc, page=1, pageSize=20. Answers { items, page, pageSize, total }; each item has stockQty, minStock, lowStock and categoryName. Sales Staff: always active products only, and no purchasePrice or warnings in the response.",
         "url": {
           "raw": "http://localhost:5001/api/products",
           "protocol": "http",
@@ -281,9 +281,9 @@
       "request": {
         "method": "GET",
         "header": [],
-        "description": "lowStock=true: stock strictly below the threshold (BR-10). sort = name | sku | stock, order = asc | desc. size 1-100, page 1-100000.",
+        "description": "lowStock=true: stock strictly below the threshold (BR-10). sort = name | sku | stock, order = asc | desc. pageSize 1-100, page 1-100000. status=inactive or all works for Administrator and Store Staff only.",
         "url": {
-          "raw": "http://localhost:5001/api/products?categoryId=1&lowStock=true&sort=stock&order=asc&page=1&size=20",
+          "raw": "http://localhost:5001/api/products?categoryId=1&lowStock=true&sort=stock&order=asc&page=1&pageSize=20",
           "protocol": "http",
           "host": ["localhost"],
           "port": "5001",
@@ -310,7 +310,7 @@
               "value": "1"
             },
             {
-              "key": "size",
+              "key": "pageSize",
               "value": "20"
             }
           ]
@@ -318,20 +318,20 @@
       }
     },
     {
-      "name": "14. List Products Validation Error (?size=101 -> 400) - IMS-12",
+      "name": "14. List Products Validation Error (?pageSize=101 -> 400) - IMS-12",
       "request": {
         "method": "GET",
         "header": [],
-        "description": "A bad page, size, categoryId, status, lowStock, sort or order is a 400 that names the parameter.",
+        "description": "A bad page, pageSize, categoryId, status, lowStock, sort or order is a 400 that names the parameter.",
         "url": {
-          "raw": "http://localhost:5001/api/products?size=101",
+          "raw": "http://localhost:5001/api/products?pageSize=101",
           "protocol": "http",
           "host": ["localhost"],
           "port": "5001",
           "path": ["api", "products"],
           "query": [
             {
-              "key": "size",
+              "key": "pageSize",
               "value": "101"
             }
           ]

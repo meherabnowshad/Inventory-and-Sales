@@ -10,8 +10,8 @@ export const PRODUCT_SORTS = ['name', 'sku', 'stock'] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 // Query string of GET /api/products (IMS-12 | FR-PRD-06): search the catalog by name or SKU,
-// filter by category, status and low stock, 20 per page, sort by name, SKU or stock.
-// Paging follows the engineering spec, section 4: page and size, size 1 to 100, default 20.
+// filter by category, status and low stock, sort by name, SKU or stock, page and pageSize.
+// BA decisions on IMS-12: status defaults to active; pageSize 1 to 100, default 20.
 // Unknown parameters are dropped by the global ValidationPipe (whitelist)
 export class ListProductsQueryDto {
   // Part of a name or SKU, case ignored. 120 = the longest product name
@@ -28,9 +28,11 @@ export class ListProductsQueryDto {
   @Max(MAX_INT) // categories.id is a 32-bit INT; a bigger number would fail in the database
   categoryId?: number;
 
+  // BA decision on IMS-12: active unless the client asks otherwise. inactive and all are honoured for
+  // Administrator and Store Staff only; for Sales Staff the service always lists active products
   @IsOptional()
   @IsIn(['active', 'inactive', 'all'])
-  status: 'active' | 'inactive' | 'all' = 'all';
+  status: 'active' | 'inactive' | 'all' = 'active';
 
   // BR-10: true = only products whose stock is strictly below their threshold.
   // Only the words "true" and "false" are accepted; "1", "yes" and the like are a 400
@@ -59,5 +61,5 @@ export class ListProductsQueryDto {
   @IsInt()
   @Min(1)
   @Max(100)
-  size = 20;
+  pageSize = 20;
 }
