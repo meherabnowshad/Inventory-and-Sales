@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UserRole } from '../src/auth/constants/roles';
+import { MAX_PAGE, MAX_PAGE_SIZE } from '../src/suppliers/dto/list-suppliers-query.dto';
 
 describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', () => {
   let app: INestApplication;
@@ -756,6 +757,45 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
         expect(deactivateRes.body.isActive).toBe(false);
       },
     );
+
+    it('validates page bounds without attempting unsafe supplier offsets', async () => {
+      const adminToken = getRoleToken(UserRole.Administrator);
+      const pageAtLimit = await request(app.getHttpServer())
+        .get(`/api/suppliers?page=${MAX_PAGE}&size=${MAX_PAGE_SIZE}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(pageAtLimit.status).toBe(200);
+      expect(pageAtLimit.body).toMatchObject({ page: MAX_PAGE, size: MAX_PAGE_SIZE });
+
+      const invalidPages = ['100000000000000000000', String(MAX_PAGE + 1), '0', '-1', 'abc', '1.5'];
+      for (const page of invalidPages) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${encodeURIComponent(page)}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(400);
+        if (page === '100000000000000000000') {
+          expect([response.body.message].flat().join(' ')).toContain('page');
+        }
+      }
+
+      for (const page of [1, 2]) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${page}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(200);
+      }
+
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+      const token = getRoleToken(
+        UserRole.SalesStaff,
+        loginRes.body.accessToken || loginRes.body.token,
+      );
+      const forbidden = await request(app.getHttpServer())
+        .get('/api/suppliers?page=100000000000000000000')
+        .set('Authorization', `Bearer ${token}`);
+      expect(forbidden.status).toBe(403);
+    });
 
     it('searches suppliers by partial name and phone and restricts search to Store Staff', async () => {
       const salesStaffLogin = await request(app.getHttpServer())
