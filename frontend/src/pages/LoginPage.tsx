@@ -1,8 +1,7 @@
 import { useState, FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock, User, ShieldCheck, AlertCircle, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { DEMO_USERS, DEMO_PASSWORD } from '../services/api';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -77,20 +76,27 @@ export function LoginPage() {
     }
   };
 
-  // Quick fill helper for QA and demo review
-  const handleQuickFill = (username: string) => {
-    setUsernameOrEmail(username);
-    setPassword(DEMO_PASSWORD);
-    setFieldErrors({});
-    setServerError(null);
-  };
-
   return (
     <div className="min-h-screen relative overflow-hidden bg-[#081218] bg-[radial-gradient(circle_at_15%_25%,rgba(20,184,166,0.22),transparent_48%),radial-gradient(circle_at_85%_80%,rgba(37,99,235,0.12),transparent_45%)] flex flex-col justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="sm:mx-auto sm:w-full sm:max-w-lg">
         <div className="flex justify-center">
           <div className="p-3.5 rounded-2xl bg-teal-500/10 text-teal-400 shadow-xl shadow-black/30 ring-1 ring-teal-400/30">
-            <ShieldCheck className="w-10 h-10 text-teal-400" />
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="w-10 h-10 text-teal-400"
+              aria-hidden="true"
+            >
+              <path d="m7.5 4.27 9 5.15" />
+              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+              <path d="m3.3 7 8.7 5 8.7-5" />
+              <path d="M12 22V12" />
+            </svg>
           </div>
         </div>
         <h1 className="mt-4 text-center text-3xl font-bold tracking-tight text-white">
@@ -98,8 +104,8 @@ export function LoginPage() {
         </h1>
       </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-lg">
-        <div className="bg-[#0e1b22]/90 backdrop-blur-md py-10 px-7 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-2xl sm:px-12">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-xl">
+        <div className="bg-[#0e1b22]/90 backdrop-blur-md min-h-[460px] flex flex-col justify-center py-16 px-8 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-2xl sm:px-16">
           {/* FR-AUTH-01 Generic Server Error Banner */}
           {serverError && (
             <div
@@ -111,7 +117,7 @@ export function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="space-y-7" noValidate>
             <div>
               <label
                 htmlFor="login-username"
@@ -139,7 +145,7 @@ export function LoginPage() {
                   }}
                   placeholder="user@example.com"
                   aria-invalid={!!fieldErrors.usernameOrEmail}
-                  className={`w-full pl-10 pr-3.5 py-2.5 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                  className={`w-full pl-10 pr-3.5 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
                     fieldErrors.usernameOrEmail
                       ? 'border-rose-500/80 focus:ring-rose-500 bg-rose-950/30 text-rose-100 placeholder:text-rose-300/60'
                       : 'border-slate-600/70 focus:border-teal-400 focus:ring-teal-400/50 bg-[#16222c]/90 text-slate-100 placeholder:text-slate-400'
@@ -177,7 +183,7 @@ export function LoginPage() {
                   }}
                   placeholder="••••••••"
                   aria-invalid={!!fieldErrors.password}
-                  className={`w-full pl-10 pr-10 py-2.5 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                  className={`w-full pl-10 pr-10 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
                     fieldErrors.password
                       ? 'border-rose-500/80 focus:ring-rose-500 bg-rose-950/30 text-rose-100 placeholder:text-rose-300/60'
                       : 'border-slate-600/70 focus:border-teal-400 focus:ring-teal-400/50 bg-[#16222c]/90 text-slate-100 placeholder:text-slate-400'
@@ -205,34 +211,11 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800/60 text-white rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
+              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800/60 text-white rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
             >
               <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
             </button>
           </form>
-
-          {/* Quick Demo Accounts Helper for Interns & QA Review */}
-          <div className="mt-7 pt-5 border-t border-slate-700/60">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-400 mb-2.5">
-              <Sparkles className="w-3.5 h-3.5 text-teal-400" />
-              <span>Sprint 1 Demo Test Accounts (Password: {DEMO_PASSWORD}):</span>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
-              {DEMO_USERS.map((demo) => (
-                <button
-                  key={demo.username}
-                  type="button"
-                  onClick={() => handleQuickFill(demo.username)}
-                  className="p-2.5 bg-slate-800/60 border border-slate-700/80 hover:border-teal-400/60 hover:bg-slate-800 rounded-lg text-left transition-all group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                >
-                  <p className="font-semibold text-slate-100 group-hover:text-teal-300">
-                    {demo.username}
-                  </p>
-                  <p className="text-[10px] text-slate-400 truncate">{demo.role}</p>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </div>
     </div>
