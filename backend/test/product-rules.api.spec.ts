@@ -223,6 +223,9 @@ describe('IMS-13 product rules (FR-PRD-02, FR-PRD-03, FR-PRD-05)', () => {
       expect((await stored(created.body.id)).id).toBeTruthy();
     });
 
+    // todo, not forgotten: no API creates a sale or a purchase order yet, so there is nothing to call
+    // BA decision (8 Dec 2026): moved to the test tasks of the first sales invoice and purchase order stories
+    // test it there: deactivate a product (as in TC-PRD-021), then expect the sale and the order to be refused
     it.todo('TC-PRD-025: a deactivated product cannot be bought or sold (no sales/order API yet)');
   });
 
