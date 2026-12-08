@@ -766,11 +766,7 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       '%s gets 400 for invalid supplier ids on GET and PATCH',
       async (role) => {
         const token = getRoleToken(role);
-        const oversizedIds = [
-          '9223372036854775807',
-          '99999999999999999999',
-          '9007199254740992',
-        ];
+        const oversizedIds = ['9223372036854775807', '99999999999999999999', '9007199254740992'];
         const otherInvalidIds = ['abc', '0', '-1', '1.5'];
 
         for (const id of [...oversizedIds, ...otherInvalidIds]) {
