@@ -1,9 +1,19 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { AxiosError, AxiosHeaders } from 'axios';
 import { LoginPage } from '../pages/LoginPage';
 import { AuthProvider } from '../context/AuthContext';
 import * as api from '../services/api';
+
+const makeAxiosError = (status: number) =>
+  new AxiosError('Request failed', undefined, undefined, undefined, {
+    status,
+    statusText: 'Error',
+    headers: {},
+    config: { headers: new AxiosHeaders() },
+    data: {},
+  });
 
 const mockedNavigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -102,6 +112,7 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
   });
 
   it('displays one generic error that names no field on wrong login (FR-AUTH-01)', async () => {
+    vi.spyOn(api.apiClient, 'post').mockRejectedValueOnce(makeAxiosError(401));
     renderLoginPage();
 
     const usernameInput = screen.getByLabelText(/username or email/i);
@@ -118,7 +129,36 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
     expect(alertBox).toHaveTextContent(/invalid username or password/i);
   });
 
+  it('displays server unavailable error on network or 5xx failure without mock login', async () => {
+    renderLoginPage();
+
+    const usernameInput = screen.getByLabelText(/username or email/i);
+    const passwordInput = screen.getByLabelText(/^password$/i);
+    const submitBtn = screen.getByRole('button', { name: /sign in/i });
+
+    fireEvent.change(usernameInput, { target: { value: 'sadia' } });
+    fireEvent.change(passwordInput, { target: { value: 'Smart@1234' } });
+    fireEvent.click(submitBtn);
+
+    const alertBox = await screen.findByRole('alert');
+    expect(alertBox).toHaveTextContent(/server unavailable\. please try again\./i);
+    expect(mockedNavigate).not.toHaveBeenCalled();
+  });
+
   it('successfully logs in with valid credentials and navigates to the role home screen', async () => {
+    vi.spyOn(api.apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        user: {
+          id: 2,
+          name: 'Rafi Ahmed',
+          username: 'rafi',
+          email: 'rafi@smartmart.local',
+          role: 'Sales Staff',
+        },
+        token: 'real-jwt-token',
+        accessToken: 'real-jwt-token',
+      },
+    } as never);
     renderLoginPage();
 
     const usernameInput = screen.getByLabelText(/username or email/i);
@@ -134,19 +174,6 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
       // Sales Staff home screen is /sales per Gherkin scenario
       expect(mockedNavigate).toHaveBeenCalledWith('/sales', { replace: true });
     });
-  });
-
-  it('allows quick fill using demo accounts helper', () => {
-    renderLoginPage();
-
-    const sadiaBtn = screen.getByRole('button', { name: /sadia/i });
-    fireEvent.click(sadiaBtn);
-
-    const usernameInput = screen.getByLabelText(/username or email/i) as HTMLInputElement;
-    const passwordInput = screen.getByLabelText(/^password$/i) as HTMLInputElement;
-
-    expect(usernameInput.value).toBe('sadia');
-    expect(passwordInput.value).toBe(api.DEMO_PASSWORD);
   });
 
   it('toggles password visibility when clicking the eye icon', () => {
@@ -165,12 +192,19 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
   });
 
   it('redirects Sales Staff and Store Staff to their role home screen when redirected from "/" (IMS-06 / FR-AUTH-01)', async () => {
-    for (const [username, expectedPath] of [
-      ['rafi', '/sales'],
-      ['mitu', '/inventory'],
+    for (const [username, role, expectedPath] of [
+      ['rafi', 'Sales Staff', '/sales'],
+      ['mitu', 'Store Staff', '/inventory'],
     ] as const) {
       vi.clearAllMocks();
       localStorage.clear();
+      vi.spyOn(api.apiClient, 'post').mockResolvedValueOnce({
+        data: {
+          user: { id: 2, name: username, username, email: `${username}@smartmart.local`, role },
+          token: 'real-jwt-token',
+          accessToken: 'real-jwt-token',
+        },
+      } as never);
 
       const { unmount } = render(
         <MemoryRouter initialEntries={[{ pathname: '/login', state: { from: { pathname: '/' } } }]}>
@@ -194,6 +228,19 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
   });
 
   it('preserves deep-link redirect when redirected from a non-root route', async () => {
+    vi.spyOn(api.apiClient, 'post').mockResolvedValueOnce({
+      data: {
+        user: {
+          id: 2,
+          name: 'Rafi Ahmed',
+          username: 'rafi',
+          email: 'rafi@smartmart.local',
+          role: 'Sales Staff',
+        },
+        token: 'real-jwt-token',
+        accessToken: 'real-jwt-token',
+      },
+    } as never);
     render(
       <MemoryRouter
         initialEntries={[{ pathname: '/login', state: { from: { pathname: '/categories' } } }]}

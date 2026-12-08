@@ -38,11 +38,17 @@ export function SalesPage() {
 
   useEffect(() => {
     let active = true;
-    fetchSales().then((data) => {
-      if (active && data && data.length > 0) {
-        setSales(data);
-      }
-    });
+    fetchSales()
+      .then((data) => {
+        if (active && data && data.length > 0) {
+          setSales(data);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setActiveBanner('Unable to load live sales records. Server unavailable.');
+        }
+      });
     return () => {
       active = false;
     };
