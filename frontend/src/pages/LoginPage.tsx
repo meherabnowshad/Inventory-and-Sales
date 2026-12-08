@@ -100,12 +100,15 @@ export function LoginPage() {
           </div>
         </div>
         <h1 className="mt-4 text-center text-3xl font-bold tracking-tight text-white">
-          <span className="text-teal-400">Sign</span> In
+          <span className="text-teal-400">Smart</span>Mart
         </h1>
+        <p className="mt-1.5 text-center text-sm text-slate-400">Inventory &amp; Sales Management</p>
       </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-xl">
-        <div className="bg-[#0e1b22]/90 backdrop-blur-md min-h-[460px] flex flex-col justify-center py-16 px-8 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-2xl sm:px-16">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
+        <div className="bg-[#0e1b22]/90 backdrop-blur-md min-h-[480px] flex flex-col justify-center py-12 px-8 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-2xl sm:px-12">
+          <h2 className="mb-10 text-center text-2xl font-['Roboto',sans-serif] font-medium tracking-tight text-teal-400">Welcome Back</h2>
+
           {/* FR-AUTH-01 Generic Server Error Banner */}
           {serverError && (
             <div
@@ -121,7 +124,7 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="login-username"
-                className="block text-xs font-semibold text-slate-300 uppercase mb-1.5 tracking-wider"
+                className="block text-sm font-medium italic text-slate-300 mb-1.5"
               >
                 Username or Email
               </label>
@@ -145,7 +148,7 @@ export function LoginPage() {
                   }}
                   placeholder="user@example.com"
                   aria-invalid={!!fieldErrors.usernameOrEmail}
-                  className={`w-full pl-10 pr-3.5 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                  className={`w-full pl-10 pr-3.5 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors autofill:shadow-[inset_0_0_0_1000px_#16222c] autofill:[-webkit-text-fill-color:#f1f5f9] [caret-color:#f1f5f9] ${
                     fieldErrors.usernameOrEmail
                       ? 'border-rose-500/80 focus:ring-rose-500 bg-rose-950/30 text-rose-100 placeholder:text-rose-300/60'
                       : 'border-slate-600/70 focus:border-teal-400 focus:ring-teal-400/50 bg-[#16222c]/90 text-slate-100 placeholder:text-slate-400'
@@ -162,7 +165,7 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="login-password"
-                className="block text-xs font-semibold text-slate-300 uppercase mb-1.5 tracking-wider"
+                className="block text-sm font-medium italic text-slate-300 mb-1.5"
               >
                 Password
               </label>
@@ -183,7 +186,7 @@ export function LoginPage() {
                   }}
                   placeholder="••••••••"
                   aria-invalid={!!fieldErrors.password}
-                  className={`w-full pl-10 pr-10 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors ${
+                  className={`w-full pl-10 pr-10 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors autofill:shadow-[inset_0_0_0_1000px_#16222c] autofill:[-webkit-text-fill-color:#f1f5f9] [caret-color:#f1f5f9] ${
                     fieldErrors.password
                       ? 'border-rose-500/80 focus:ring-rose-500 bg-rose-950/30 text-rose-100 placeholder:text-rose-300/60'
                       : 'border-slate-600/70 focus:border-teal-400 focus:ring-teal-400/50 bg-[#16222c]/90 text-slate-100 placeholder:text-slate-400'
@@ -211,7 +214,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800/60 text-white rounded-lg text-sm font-semibold shadow-lg shadow-blue-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
+              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-3 bg-teal-600 hover:bg-teal-500 disabled:bg-teal-800/60 text-white rounded-lg text-sm font-semibold shadow-lg shadow-teal-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
             >
               <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
             </button>
