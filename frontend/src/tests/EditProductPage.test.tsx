@@ -130,6 +130,7 @@ describe('EditProductPage (IMS-11.3)', () => {
     fireEvent.change(await screen.findByLabelText(labels.name), {
       target: { value: 'Mechanical Keyboard' },
     });
+    await screen.findByRole('option', { name: activeCategory.name });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => {
