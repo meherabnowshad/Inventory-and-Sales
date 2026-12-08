@@ -1,6 +1,6 @@
 import { useState, FormEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Lock, User, AlertCircle, Eye, EyeOff, Box } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -81,33 +81,27 @@ export function LoginPage() {
       <div className="sm:mx-auto sm:w-full sm:max-w-lg">
         <div className="flex justify-center">
           <div className="p-3.5 rounded-2xl bg-teal-500/10 text-teal-400 shadow-xl shadow-black/30 ring-1 ring-teal-400/30">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="w-10 h-10 text-teal-400"
-              aria-hidden="true"
-            >
-              <path d="m7.5 4.27 9 5.15" />
-              <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-              <path d="m3.3 7 8.7 5 8.7-5" />
-              <path d="M12 22V12" />
-            </svg>
+            <Box className="w-10 h-10 text-teal-400" aria-hidden="true" />
           </div>
         </div>
-        <h1 className="mt-4 text-center text-3xl font-bold tracking-tight text-white">
+        <h1 className="mt-4 text-center text-4xl font-bold tracking-tight text-white">
           <span className="text-teal-400">Smart</span>Mart
         </h1>
-        <p className="mt-1.5 text-center text-sm text-slate-400">Inventory &amp; Sales Management</p>
+        <p className="mt-1.5 text-center text-xs italic text-slate-500">Inventory &amp; Sales Management</p>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-[#0e1b22]/90 backdrop-blur-md min-h-[480px] flex flex-col justify-center py-12 px-8 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-2xl sm:px-12">
-          <h2 className="mb-10 text-center text-2xl font-['Roboto',sans-serif] font-medium tracking-tight text-teal-400">Welcome Back</h2>
+        <div className="bg-[#0e1b22]/90 backdrop-blur-md min-h-[480px] flex flex-col justify-center py-12 px-8 shadow-2xl shadow-black/50 border border-teal-500/20 rounded-[2rem] sm:px-12">
+          <div className="mb-9 text-center">
+            <h2 className="text-2xl font-['Roboto',sans-serif] font-medium tracking-tight text-teal-400">
+              Welcome Back
+            </h2>
+            <p className="mt-3 text-sm italic leading-relaxed text-slate-400">
+              Access your account to manage inventory,
+              <br />
+              track sales, and view your reports.
+            </p>
+          </div>
 
           {/* FR-AUTH-01 Generic Server Error Banner */}
           {serverError && (
@@ -124,7 +118,7 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="login-username"
-                className="block text-sm font-medium italic text-slate-300 mb-1.5"
+                className="block text-sm font-medium italic text-slate-300 mb-1.5 after:content-['*'] after:ml-0.5 after:not-italic after:text-rose-500"
               >
                 Username or Email
               </label>
@@ -146,7 +140,8 @@ export function LoginPage() {
                       setFieldErrors((prev) => ({ ...prev, usernameOrEmail: undefined }));
                     }
                   }}
-                  placeholder="user@example.com"
+                  placeholder="Type your username or email"
+                  aria-required="true"
                   aria-invalid={!!fieldErrors.usernameOrEmail}
                   className={`w-full pl-10 pr-3.5 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors autofill:shadow-[inset_0_0_0_1000px_#16222c] autofill:[-webkit-text-fill-color:#f1f5f9] [caret-color:#f1f5f9] ${
                     fieldErrors.usernameOrEmail
@@ -165,7 +160,7 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="login-password"
-                className="block text-sm font-medium italic text-slate-300 mb-1.5"
+                className="block text-sm font-medium italic text-slate-300 mb-1.5 after:content-['*'] after:ml-0.5 after:not-italic after:text-rose-500"
               >
                 Password
               </label>
@@ -184,7 +179,8 @@ export function LoginPage() {
                       setFieldErrors((prev) => ({ ...prev, password: undefined }));
                     }
                   }}
-                  placeholder="••••••••"
+                  placeholder="Type your password"
+                  aria-required="true"
                   aria-invalid={!!fieldErrors.password}
                   className={`w-full pl-10 pr-10 py-3 text-sm border rounded-lg focus:outline-none focus:ring-2 transition-colors autofill:shadow-[inset_0_0_0_1000px_#16222c] autofill:[-webkit-text-fill-color:#f1f5f9] [caret-color:#f1f5f9] ${
                     fieldErrors.password
@@ -214,7 +210,7 @@ export function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-3 bg-teal-600 hover:bg-teal-500 disabled:bg-teal-800/60 text-white rounded-lg text-sm font-semibold shadow-lg shadow-teal-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
+              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-4 py-3.5 bg-teal-600 hover:bg-teal-500 disabled:bg-teal-800/60 text-white rounded-full text-base font-medium shadow-lg shadow-teal-600/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1b22] transition-all cursor-pointer"
             >
               <span>{isSubmitting ? 'Signing in...' : 'Sign In'}</span>
             </button>
