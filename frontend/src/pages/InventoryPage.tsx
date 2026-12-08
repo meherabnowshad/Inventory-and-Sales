@@ -1,7 +1,17 @@
 import { useState, useEffect } from 'react';
-import { Plus, Search, Filter, AlertCircle, PackageCheck, AlertTriangle } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  Plus,
+  Search,
+  Filter,
+  AlertCircle,
+  PackageCheck,
+  AlertTriangle,
+  Pencil,
+} from 'lucide-react';
 import { getStockStatus } from '../utils/stock';
 import { fetchProducts, ProductItem } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 
 const MOCK_PRODUCTS: ProductItem[] = [
   {
@@ -43,6 +53,11 @@ const MOCK_PRODUCTS: ProductItem[] = [
 ];
 
 export function InventoryPage() {
+  const { hasRole } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const canManageProducts = hasRole(['Administrator', 'Store Staff']);
+  const notice = typeof location.state?.notice === 'string' ? location.state.notice : null;
   const [products, setProducts] = useState<ProductItem[]>(MOCK_PRODUCTS);
   const [searchTerm, setSearchTerm] = useState('');
   const [activeBanner, setActiveBanner] = useState<string | null>(null);
@@ -76,19 +91,27 @@ export function InventoryPage() {
             Monitor stock levels, product catalog, and SKU tracking.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            setActiveBanner('Product creation modal is scheduled for Sprint 2 (IMS-04).')
-          }
-          className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-zinc-900 to-zinc-800 hover:from-black hover:to-zinc-900 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Add New Product</span>
-        </button>
+        {canManageProducts && (
+          <button
+            type="button"
+            onClick={() => navigate('/products/new')}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-zinc-900 to-zinc-800 hover:from-black hover:to-zinc-900 text-white rounded-lg text-sm font-semibold shadow-sm transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New product</span>
+          </button>
+        )}
       </div>
 
-      {/* Action Notification Banner */}
+      {notice && (
+        <div
+          role="status"
+          className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
+        >
+          {notice}
+        </div>
+      )}
+
       {activeBanner && (
         <div className="p-3 bg-zinc-100 border border-zinc-300 rounded-lg text-xs text-zinc-800 flex items-center justify-between">
           <span>{activeBanner}</span>
@@ -154,6 +177,7 @@ export function InventoryPage() {
                   <th className="py-3 px-4 text-right">Unit Price (BDT)</th>
                   <th className="py-3 px-4 text-center">Stock</th>
                   <th className="py-3 px-4">Status (Derived)</th>
+                  {canManageProducts && <th className="py-3 px-4">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -194,6 +218,19 @@ export function InventoryPage() {
                           {status}
                         </span>
                       </td>
+                      {canManageProducts && (
+                        <td className="py-3.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/products/${product.id}/edit`)}
+                            aria-label={`Edit ${product.name}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                          >
+                            <Pencil className="w-3 h-3" />
+                            Edit
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
