@@ -10,6 +10,8 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NoAccessPage } from './pages/NoAccessPage';
 import { StaffPage } from './pages/StaffPage';
+import { NewProductPage } from './pages/NewProductPage';
+import { EditProductPage } from './pages/EditProductPage';
 
 export function App() {
   return (
@@ -35,6 +37,12 @@ export function App() {
                 }
               >
                 <Route path="inventory" element={<InventoryPage />} />
+              </Route>
+
+              {/* Product creation is limited to roles allowed to write products */}
+              <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
+                <Route path="products/new" element={<NewProductPage />} />
+                <Route path="products/:id/edit" element={<EditProductPage />} />
               </Route>
 
               {/* All Roles: Categories (read-only list for everyone; write buttons come in 09.2/09.3) */}
