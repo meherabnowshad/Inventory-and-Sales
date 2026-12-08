@@ -130,6 +130,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     // Sales staff must NOT see Dashboard link
     expect(screen.queryByRole('link', { name: /dashboard/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'New product' })).not.toBeInTheDocument();
     // Sales staff sees Sales and Inventory
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
@@ -150,6 +151,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.queryByRole('link', { name: /dashboard/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /sales & orders/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'New product' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
   });
 
