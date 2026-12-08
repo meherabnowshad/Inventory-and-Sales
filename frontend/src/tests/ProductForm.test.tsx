@@ -42,6 +42,8 @@ const product: Product = {
   warnings: [],
 };
 
+const emptyProductPage = { items: [], page: 1, pageSize: 20, total: 0 };
+
 const fieldLabels = {
   sku: /^SKU/,
   name: /^Product name/,
@@ -396,7 +398,8 @@ describe('ProductForm (IMS-11.2)', () => {
       user: { role: 'Sales Staff' },
       hasRole: () => false,
     } as unknown as ReturnType<typeof authContext.useAuth>);
-    vi.spyOn(api, 'fetchProducts').mockResolvedValue([]);
+    vi.spyOn(productsApi, 'listProducts').mockResolvedValue(emptyProductPage);
+    vi.spyOn(api, 'fetchCategories').mockResolvedValue([]);
 
     render(
       <MemoryRouter>
@@ -413,7 +416,8 @@ describe('ProductForm (IMS-11.2)', () => {
       user: { role: 'Administrator' },
       hasRole: () => true,
     } as unknown as ReturnType<typeof authContext.useAuth>);
-    vi.spyOn(api, 'fetchProducts').mockResolvedValue([]);
+    vi.spyOn(productsApi, 'listProducts').mockResolvedValue(emptyProductPage);
+    vi.spyOn(api, 'fetchCategories').mockResolvedValue([]);
     render(
       <MemoryRouter initialEntries={['/products/new']}>
         <Routes>

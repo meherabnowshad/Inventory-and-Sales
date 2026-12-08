@@ -40,8 +40,45 @@ export interface UpdateProductInput {
   isActive?: boolean;
 }
 
-export async function listProducts(): Promise<Product[]> {
-  const response = await apiClient.get<Product[]>('/products');
+// IMS-12 | FR-PRD-06: one row of GET /api/products. Sales Staff gets no purchasePrice and no
+// warnings (BA decision on IMS-12), so both keys are optional here
+export interface ProductListItem extends Omit<Product, 'purchasePrice' | 'warnings'> {
+  purchasePrice?: string;
+  warnings?: ProductWarning[];
+  categoryName: string;
+  lowStock: boolean; // BR-10: stockQty < minStock, decided by the backend
+}
+
+// status is honoured for Administrator and Store Staff only; Sales Staff always gets active products
+export type ProductStatusFilter = 'active' | 'inactive' | 'all';
+
+export interface ProductListParams {
+  q?: string;
+  categoryId?: number;
+  status?: ProductStatusFilter;
+  lowStock?: boolean;
+  page: number;
+  pageSize: number;
+}
+
+export interface ProductListResponse {
+  items: ProductListItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+}
+
+// Server-side search, filter and paging. Empty values are left out of the query string
+export async function listProducts(params: ProductListParams): Promise<ProductListResponse> {
+  const query: Record<string, string | number | boolean> = {
+    page: params.page,
+    pageSize: params.pageSize,
+  };
+  if (params.q) query.q = params.q;
+  if (params.categoryId !== undefined) query.categoryId = params.categoryId;
+  if (params.status) query.status = params.status;
+  if (params.lowStock) query.lowStock = true;
+  const response = await apiClient.get<ProductListResponse>('/products', { params: query });
   return response.data;
 }
 
