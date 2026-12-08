@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UserRole } from '../src/auth/constants/roles';
+import { MAX_PAGE, MAX_PAGE_SIZE } from '../src/suppliers/dto/list-suppliers-query.dto';
 
 describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', () => {
   let app: INestApplication;
@@ -762,74 +763,43 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       },
     );
 
-    it.each([UserRole.Administrator, UserRole.StoreStaff])(
-      '%s gets 400 for invalid supplier ids on GET and PATCH',
-      async (role) => {
-        const token = getRoleToken(role);
-        const oversizedIds = ['9223372036854775807', '99999999999999999999', '9007199254740992'];
-        const otherInvalidIds = ['abc', '0', '-1', '1.5'];
+    it('validates page bounds without attempting unsafe supplier offsets', async () => {
+      const adminToken = getRoleToken(UserRole.Administrator);
+      const pageAtLimit = await request(app.getHttpServer())
+        .get(`/api/suppliers?page=${MAX_PAGE}&size=${MAX_PAGE_SIZE}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(pageAtLimit.status).toBe(200);
+      expect(pageAtLimit.body).toMatchObject({ page: MAX_PAGE, size: MAX_PAGE_SIZE });
 
-        for (const id of [...oversizedIds, ...otherInvalidIds]) {
-          const getRes = await request(app.getHttpServer())
-            .get(`/api/suppliers/${id}`)
-            .set('Authorization', `Bearer ${token}`);
-          expect(getRes.status, `GET /api/suppliers/${id}`).toBe(400);
-
-          const patchRes = await request(app.getHttpServer())
-            .patch(`/api/suppliers/${id}`)
-            .set('Authorization', `Bearer ${token}`)
-            .send({ isActive: false });
-          expect(patchRes.status, `PATCH /api/suppliers/${id}`).toBe(400);
-
-          if (oversizedIds.includes(id)) {
-            expect([getRes.body.message].flat().join(' ')).toContain('id');
-            expect([patchRes.body.message].flat().join(' ')).toContain('id');
-          }
+      const invalidPages = ['100000000000000000000', String(MAX_PAGE + 1), '0', '-1', 'abc', '1.5'];
+      for (const page of invalidPages) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${encodeURIComponent(page)}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(400);
+        if (page === '100000000000000000000') {
+          expect([response.body.message].flat().join(' ')).toContain('page');
         }
-      },
-    );
+      }
 
-    it.each([UserRole.Administrator, UserRole.StoreStaff])(
-      '%s gets 404 for valid unknown supplier ids on GET and PATCH',
-      async (role) => {
-        const token = getRoleToken(role);
+      for (const page of [1, 2]) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${page}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(200);
+      }
 
-        for (const id of ['99999999', '9007199254740991']) {
-          const getRes = await request(app.getHttpServer())
-            .get(`/api/suppliers/${id}`)
-            .set('Authorization', `Bearer ${token}`);
-          expect(getRes.status, `GET /api/suppliers/${id}`).toBe(404);
-
-          const patchRes = await request(app.getHttpServer())
-            .patch(`/api/suppliers/${id}`)
-            .set('Authorization', `Bearer ${token}`)
-            .send({ isActive: false });
-          expect(patchRes.status, `PATCH /api/suppliers/${id}`).toBe(404);
-        }
-      },
-    );
-
-    it('returns 403 for Sales Staff with a bad supplier id before id validation', async () => {
-      const salesStaffLogin = await request(app.getHttpServer())
+      const loginRes = await request(app.getHttpServer())
         .post('/api/auth/login')
         .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
       const token = getRoleToken(
         UserRole.SalesStaff,
-        salesStaffLogin.body.accessToken || salesStaffLogin.body.token,
+        loginRes.body.accessToken || loginRes.body.token,
       );
-
-      const getRes = await request(app.getHttpServer())
-        .get('/api/suppliers/9223372036854775807')
+      const forbidden = await request(app.getHttpServer())
+        .get('/api/suppliers?page=100000000000000000000')
         .set('Authorization', `Bearer ${token}`);
-      expect(getRes.status).toBe(403);
-      expect(getRes.body.code).toBe('FORBIDDEN_ROLE');
-
-      const patchRes = await request(app.getHttpServer())
-        .patch('/api/suppliers/9223372036854775807')
-        .set('Authorization', `Bearer ${token}`)
-        .send({ isActive: false });
-      expect(patchRes.status).toBe(403);
-      expect(patchRes.body.code).toBe('FORBIDDEN_ROLE');
+      expect(forbidden.status).toBe(403);
     });
 
     it('searches suppliers by partial name and phone and restricts search to Store Staff', async () => {

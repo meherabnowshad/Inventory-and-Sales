@@ -128,6 +128,10 @@ export class SuppliersService {
   async findAll(query: ListSuppliersQueryDto) {
     const page = query.page ?? 1;
     const size = query.size ?? 20;
+    const skip = (page - 1) * size;
+    if (!Number.isSafeInteger(skip) || skip < 0) {
+      throw new BadRequestException('page must produce a safe integer offset');
+    }
     const q = query.q?.trim();
     const searchTerm = q?.replace(/[\\%_]/g, (character) => `\\${character}`);
     const where: Prisma.SupplierWhereInput = {
@@ -151,7 +155,7 @@ export class SuppliersService {
         where,
         select: SUPPLIER_SELECT,
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip: (page - 1) * size,
+        skip,
         take: size,
       }),
       this.prisma.supplier.count({ where }),
