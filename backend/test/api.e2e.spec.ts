@@ -14,7 +14,12 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
   let refreshToken: string;
   let roleTokens: Record<UserRole, string>;
   const getRoleToken = (role: UserRole, token = roleTokens[role]): string => {
-    if (typeof token !== 'string' || token.length === 0) {
+    if (
+      typeof token !== 'string' ||
+      token.trim().length === 0 ||
+      token === 'undefined' ||
+      token === 'null'
+    ) {
       throw new Error(`No access token found for role "${role}"`);
     }
     return token;
@@ -756,6 +761,76 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
         expect(deactivateRes.body.isActive).toBe(false);
       },
     );
+
+    it.each([UserRole.Administrator, UserRole.StoreStaff])(
+      '%s gets 400 for invalid supplier ids on GET and PATCH',
+      async (role) => {
+        const token = getRoleToken(role);
+        const oversizedIds = ['9223372036854775807', '99999999999999999999', '9007199254740992'];
+        const otherInvalidIds = ['abc', '0', '-1', '1.5'];
+
+        for (const id of [...oversizedIds, ...otherInvalidIds]) {
+          const getRes = await request(app.getHttpServer())
+            .get(`/api/suppliers/${id}`)
+            .set('Authorization', `Bearer ${token}`);
+          expect(getRes.status, `GET /api/suppliers/${id}`).toBe(400);
+
+          const patchRes = await request(app.getHttpServer())
+            .patch(`/api/suppliers/${id}`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ isActive: false });
+          expect(patchRes.status, `PATCH /api/suppliers/${id}`).toBe(400);
+
+          if (oversizedIds.includes(id)) {
+            expect([getRes.body.message].flat().join(' ')).toContain('id');
+            expect([patchRes.body.message].flat().join(' ')).toContain('id');
+          }
+        }
+      },
+    );
+
+    it.each([UserRole.Administrator, UserRole.StoreStaff])(
+      '%s gets 404 for valid unknown supplier ids on GET and PATCH',
+      async (role) => {
+        const token = getRoleToken(role);
+
+        for (const id of ['99999999', '9007199254740991']) {
+          const getRes = await request(app.getHttpServer())
+            .get(`/api/suppliers/${id}`)
+            .set('Authorization', `Bearer ${token}`);
+          expect(getRes.status, `GET /api/suppliers/${id}`).toBe(404);
+
+          const patchRes = await request(app.getHttpServer())
+            .patch(`/api/suppliers/${id}`)
+            .set('Authorization', `Bearer ${token}`)
+            .send({ isActive: false });
+          expect(patchRes.status, `PATCH /api/suppliers/${id}`).toBe(404);
+        }
+      },
+    );
+
+    it('returns 403 for Sales Staff with a bad supplier id before id validation', async () => {
+      const salesStaffLogin = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+      const token = getRoleToken(
+        UserRole.SalesStaff,
+        salesStaffLogin.body.accessToken || salesStaffLogin.body.token,
+      );
+
+      const getRes = await request(app.getHttpServer())
+        .get('/api/suppliers/9223372036854775807')
+        .set('Authorization', `Bearer ${token}`);
+      expect(getRes.status).toBe(403);
+      expect(getRes.body.code).toBe('FORBIDDEN_ROLE');
+
+      const patchRes = await request(app.getHttpServer())
+        .patch('/api/suppliers/9223372036854775807')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ isActive: false });
+      expect(patchRes.status).toBe(403);
+      expect(patchRes.body.code).toBe('FORBIDDEN_ROLE');
+    });
 
     it('searches suppliers by partial name and phone and restricts search to Store Staff', async () => {
       const salesStaffLogin = await request(app.getHttpServer())
