@@ -15,7 +15,12 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
   let refreshToken: string;
   let roleTokens: Record<UserRole, string>;
   const getRoleToken = (role: UserRole, token = roleTokens[role]): string => {
-    if (typeof token !== 'string' || token.length === 0) {
+    if (
+      typeof token !== 'string' ||
+      token.trim().length === 0 ||
+      token === 'undefined' ||
+      token === 'null'
+    ) {
       throw new Error(`No access token found for role "${role}"`);
     }
     return token;
