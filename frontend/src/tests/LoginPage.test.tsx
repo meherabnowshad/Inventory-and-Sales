@@ -136,6 +136,13 @@ describe('LoginPage Component (IMS-06.1 / FR-AUTH-01)', () => {
     });
   });
 
+  it('does not render demo test accounts or hardcoded password on the login page', () => {
+    renderLoginPage();
+
+    expect(screen.queryByText(/demo test accounts/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Smart@1234/i)).not.toBeInTheDocument();
+  });
+
   it('toggles password visibility when clicking the eye icon', () => {
     renderLoginPage();
 

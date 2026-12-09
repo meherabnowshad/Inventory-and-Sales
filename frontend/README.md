@@ -27,6 +27,8 @@ Run these commands from the repository root with `--workspace=frontend`, or from
 
 - `/` — Overview dashboard with baseline KPIs and backend connectivity indicator.
 - `/inventory` — Inventory view with stock status, search, and empty states.
+- `/products/new` — Create a product (Administrator and Store Staff).
+- `/products/:id/edit` — Edit or deactivate a product (Administrator and Store Staff).
 - `/sales` — Sales transaction history.
 - `/login` — Authentication skeleton.
 - `*` — Not Found fallback.

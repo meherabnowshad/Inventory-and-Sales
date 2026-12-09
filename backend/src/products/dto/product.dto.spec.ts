@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { describe, it, expect } from 'vitest';
 import { ArgumentMetadata, BadRequestException, ValidationPipe } from '@nestjs/common';
 import { CreateProductDto } from './create-product.dto';
+import { ListProductsQueryDto, MAX_PAGE } from './list-products-query.dto';
 import { UpdateProductDto } from './update-product.dto';
 
 // Validation rules of POST and PATCH /products, run through the same ValidationPipe as main.ts
@@ -161,5 +162,97 @@ describe('Product DTO validation (IMS-10)', () => {
         expect(await messagesOf(pipe.transform({ isActive: v }, updateMeta))).toContain('isActive');
       },
     );
+  });
+  // IMS-12 | FR-PRD-06: query string of GET /products. Values arrive as strings (or arrays when a
+  // parameter is repeated), exactly as Express parses them
+  describe('ListProductsQueryDto (GET /products)', () => {
+    const queryMeta: ArgumentMetadata = { type: 'query', metatype: ListProductsQueryDto };
+    const parse = (query: Record<string, unknown>) =>
+      pipe.transform(query, queryMeta) as Promise<ListProductsQueryDto>;
+
+    it('fills the defaults: status active, sort name asc, page 1, pageSize 20', async () => {
+      expect(await parse({})).toMatchObject({
+        status: 'active',
+        sort: 'name',
+        order: 'asc',
+        page: 1,
+        pageSize: 20,
+      });
+    });
+
+    it('turns the strings into numbers and booleans, and trims q', async () => {
+      const dto = await parse({
+        q: '  k120  ',
+        categoryId: '3',
+        status: 'active',
+        lowStock: 'true',
+        sort: 'stock',
+        order: 'desc',
+        page: '2',
+        pageSize: '100',
+      });
+      expect(dto).toMatchObject({
+        q: 'k120',
+        categoryId: 3,
+        status: 'active',
+        lowStock: true,
+        sort: 'stock',
+        order: 'desc',
+        page: 2,
+        pageSize: 100,
+      });
+    });
+
+    it('reads lowStock=false as false, not as the truthy string "false"', async () => {
+      expect((await parse({ lowStock: 'false' })).lowStock).toBe(false);
+    });
+
+    it('accepts the edges: page 1 and MAX_PAGE, pageSize 1 and 100, q of 120 characters', async () => {
+      await expect(parse({ page: '1', pageSize: '1' })).resolves.toBeDefined();
+      await expect(parse({ page: String(MAX_PAGE), pageSize: '100' })).resolves.toBeDefined();
+      await expect(parse({ q: 'a'.repeat(120) })).resolves.toBeDefined();
+    });
+
+    it('the old name "size" is not a parameter any more: dropped, pageSize stays 20', async () => {
+      const dto = await parse({ size: '5' });
+      expect(dto).not.toHaveProperty('size');
+      expect(dto.pageSize).toBe(20);
+    });
+
+    it('drops unknown parameters (whitelist)', async () => {
+      const dto = await parse({ isActive: 'true', where: '1=1', orderBy: 'password_hash' });
+      expect(dto).not.toHaveProperty('isActive');
+      expect(dto).not.toHaveProperty('where');
+      expect(dto).not.toHaveProperty('orderBy');
+    });
+
+    it.each([
+      ['page', '0'],
+      ['page', '-1'],
+      ['page', '1.5'],
+      ['page', 'abc'],
+      ['page', String(MAX_PAGE + 1)],
+      ['page', '1e20'], // would reach the database as a huge OFFSET
+      ['pageSize', '0'],
+      ['pageSize', '101'],
+      ['pageSize', '1000000'],
+      ['pageSize', 'abc'],
+      ['categoryId', '0'],
+      ['categoryId', 'abc'],
+      ['categoryId', '2147483648'], // past the 32-bit INT column
+      ['status', 'deleted'],
+      ['status', 'ACTIVE'],
+      ['lowStock', 'yes'],
+      ['lowStock', '1'],
+      ['sort', 'password_hash'], // only name, sku and stock may be sorted on
+      ['sort', 'createdBy'],
+      ['order', 'up'],
+      ['order', 'asc; DROP TABLE products'],
+      ['q', 'a'.repeat(121)],
+      ['q', ['k120', 'mouse']], // ?q=k120&q=mouse
+      ['status', ['active', 'all']],
+    ])('rejects %s = %j with a 400 that names the parameter', async (field, value) => {
+      expect(await messagesOf(parse({ [field]: value }))).toContain(field);
+    });
   });
 });

@@ -7,7 +7,11 @@ import {
   IsString,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
+
+// Skip omitted fields, but still validate explicitly sent null values.
+const OptionalNotNull = () => ValidateIf((_object, value) => value !== undefined);
 
 export class UpdateSupplierDto {
   @IsOptional()
@@ -40,7 +44,7 @@ export class UpdateSupplierDto {
   @MaxLength(255)
   address?: string | null;
 
-  @IsOptional()
+  @OptionalNotNull()
   @IsBoolean()
   isActive?: boolean;
 

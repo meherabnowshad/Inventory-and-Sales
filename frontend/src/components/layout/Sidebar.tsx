@@ -8,6 +8,7 @@ import {
   Shield,
   Tags,
   Users,
+  PlusCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types/auth';
@@ -32,6 +33,12 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     to: '/inventory',
     icon: Boxes,
     allowedRoles: ['Administrator', 'Sales Staff', 'Store Staff'],
+  },
+  {
+    label: 'New product',
+    to: '/products/new',
+    icon: PlusCircle,
+    allowedRoles: ['Administrator', 'Store Staff'],
   },
   {
     label: 'Categories',

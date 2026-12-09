@@ -301,6 +301,13 @@ describe('SuppliersService', () => {
     );
   });
 
+  it('rejects a page whose computed skip is not a safe integer', async () => {
+    await expect(
+      service.findAll({ page: Number.MAX_SAFE_INTEGER, size: 100 } as never),
+    ).rejects.toThrow(new BadRequestException('page must produce a safe integer offset'));
+    expect(prisma.supplier.findMany).not.toHaveBeenCalled();
+  });
+
   it('searches supplier names and phones with case-insensitive partial matching', async () => {
     await service.findAll({ q: '  Acme  ' } as never);
 

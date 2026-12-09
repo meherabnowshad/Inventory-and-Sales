@@ -6,6 +6,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UserRole } from '../src/auth/constants/roles';
+import { MAX_PAGE, MAX_PAGE_SIZE } from '../src/suppliers/dto/list-suppliers-query.dto';
 
 describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', () => {
   let app: INestApplication;
@@ -14,7 +15,12 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
   let refreshToken: string;
   let roleTokens: Record<UserRole, string>;
   const getRoleToken = (role: UserRole, token = roleTokens[role]): string => {
-    if (typeof token !== 'string' || token.length === 0) {
+    if (
+      typeof token !== 'string' ||
+      token.trim().length === 0 ||
+      token === 'undefined' ||
+      token === 'null'
+    ) {
       throw new Error(`No access token found for role "${role}"`);
     }
     return token;
@@ -757,6 +763,45 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       },
     );
 
+    it('validates page bounds without attempting unsafe supplier offsets', async () => {
+      const adminToken = getRoleToken(UserRole.Administrator);
+      const pageAtLimit = await request(app.getHttpServer())
+        .get(`/api/suppliers?page=${MAX_PAGE}&size=${MAX_PAGE_SIZE}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(pageAtLimit.status).toBe(200);
+      expect(pageAtLimit.body).toMatchObject({ page: MAX_PAGE, size: MAX_PAGE_SIZE });
+
+      const invalidPages = ['100000000000000000000', String(MAX_PAGE + 1), '0', '-1', 'abc', '1.5'];
+      for (const page of invalidPages) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${encodeURIComponent(page)}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(400);
+        if (page === '100000000000000000000') {
+          expect([response.body.message].flat().join(' ')).toContain('page');
+        }
+      }
+
+      for (const page of [1, 2]) {
+        const response = await request(app.getHttpServer())
+          .get(`/api/suppliers?page=${page}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(response.status, `page=${page}`).toBe(200);
+      }
+
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+      const token = getRoleToken(
+        UserRole.SalesStaff,
+        loginRes.body.accessToken || loginRes.body.token,
+      );
+      const forbidden = await request(app.getHttpServer())
+        .get('/api/suppliers?page=100000000000000000000')
+        .set('Authorization', `Bearer ${token}`);
+      expect(forbidden.status).toBe(403);
+    });
+
     it('searches suppliers by partial name and phone and restricts search to Store Staff', async () => {
       const salesStaffLogin = await request(app.getHttpServer())
         .post('/api/auth/login')
@@ -845,6 +890,69 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(invalidUpdatePhone.body.message).toContain(
         'Phone must be 11 digits and start with 01',
       );
+    });
+
+    it('validates nullable update fields and allows clearing optional values and toggling isActive', async () => {
+      const token = getRoleToken(UserRole.Administrator);
+      const phone = nextPhone();
+      const name = `${tag}-update-null-fields-${phone}`;
+      const created = await request(app.getHttpServer())
+        .post('/api/suppliers')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name, phone });
+      expect(created.status).toBe(201);
+      const supplierId = created.body.id;
+
+      const beforeNullIsActive = await request(app.getHttpServer())
+        .get(`/api/suppliers/${supplierId}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(beforeNullIsActive.status).toBe(200);
+
+      const nullIsActive = await request(app.getHttpServer())
+        .patch(`/api/suppliers/${supplierId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ isActive: null });
+      expect(nullIsActive.status).toBe(400);
+      expect([nullIsActive.body.message].flat().join(' ')).toMatch(/isActive/i);
+
+      const afterNullIsActive = await request(app.getHttpServer())
+        .get(`/api/suppliers/${supplierId}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(afterNullIsActive.status).toBe(200);
+      expect(afterNullIsActive.body.isActive).toBe(beforeNullIsActive.body.isActive);
+      expect(afterNullIsActive.body.updatedAt).toBe(beforeNullIsActive.body.updatedAt);
+
+      const nullName = await request(app.getHttpServer())
+        .patch(`/api/suppliers/${supplierId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name: null });
+      expect(nullName.status).toBe(400);
+      expect([nullName.body.message].flat().join(' ')).toMatch(/name/i);
+
+      const nullPhone = await request(app.getHttpServer())
+        .patch(`/api/suppliers/${supplierId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ phone: null });
+      expect(nullPhone.status).toBe(400);
+      expect([nullPhone.body.message].flat().join(' ')).toMatch(/phone/i);
+
+      for (const field of ['email', 'contactPerson', 'address'] as const) {
+        const cleared = await request(app.getHttpServer())
+          .patch(`/api/suppliers/${supplierId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ [field]: null });
+        expect(cleared.status).toBe(200);
+        expect(cleared.body[field]).toBeNull();
+      }
+
+      for (const isActive of [false, true]) {
+        const updated = await request(app.getHttpServer())
+          .patch(`/api/suppliers/${supplierId}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({ isActive });
+        expect(updated.status).toBe(200);
+        expect(updated.body.isActive).toBe(isActive);
+      }
     });
 
     it('warns about duplicate names and permits confirmed duplicates', async () => {
