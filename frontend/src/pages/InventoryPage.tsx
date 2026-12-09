@@ -14,7 +14,12 @@ import { getStockStatus } from '../utils/stock';
 import { fetchCategories } from '../services/api';
 import type { CategoryItem } from '../services/api';
 import { listProducts } from '../services/products';
-import type { ProductListItem, ProductStatusFilter } from '../services/products';
+import type {
+  ProductListItem,
+  ProductSortField,
+  ProductSortOrder,
+  ProductStatusFilter,
+} from '../services/products';
 import { useAuth } from '../context/AuthContext';
 
 // IMS-12 | FR-PRD-06: the backend pages the list; 20 rows per page (BA decision on IMS-12)
@@ -24,6 +29,19 @@ const STATUS_FILTERS: { value: ProductStatusFilter; label: string }[] = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
   { value: 'all', label: 'All' },
+];
+
+type SortOptionValue = `${ProductSortField}:${ProductSortOrder}`;
+
+const DEFAULT_SORT: SortOptionValue = 'name:asc';
+
+const SORT_OPTIONS: { value: SortOptionValue; label: string }[] = [
+  { value: 'name:asc', label: 'Name (A–Z)' },
+  { value: 'name:desc', label: 'Name (Z–A)' },
+  { value: 'sku:asc', label: 'SKU (A–Z)' },
+  { value: 'sku:desc', label: 'SKU (Z–A)' },
+  { value: 'stock:asc', label: 'Stock (Low–High)' },
+  { value: 'stock:desc', label: 'Stock (High–Low)' },
 ];
 
 export function InventoryPage() {
@@ -92,11 +110,13 @@ export function InventoryPage() {
     let active = true;
     setIsLoading(true);
     setError(null);
+    const [sortField, sortOrder] = sortBy.split(':') as [ProductSortField, ProductSortOrder];
     listProducts({
       q: debouncedSearch || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
       status: canManageProducts ? status : undefined,
       lowStock: lowStockOnly || undefined,
+      ...(sortBy !== DEFAULT_SORT ? { sort: sortField, order: sortOrder } : {}),
       page,
       pageSize: PAGE_SIZE,
     })
@@ -114,10 +134,23 @@ export function InventoryPage() {
     return () => {
       active = false;
     };
-  }, [debouncedSearch, categoryId, status, lowStockOnly, page, canManageProducts, reloadKey]);
+  }, [
+    debouncedSearch,
+    categoryId,
+    status,
+    lowStockOnly,
+    sortBy,
+    page,
+    canManageProducts,
+    reloadKey,
+  ]);
 
   const hasFilters =
-    debouncedSearch !== '' || categoryId !== '' || lowStockOnly || status !== 'active';
+    debouncedSearch !== '' ||
+    categoryId !== '' ||
+    lowStockOnly ||
+    status !== 'active' ||
+    sortBy !== DEFAULT_SORT;
 
   const clearFilters = () => {
     setSearch('');
@@ -125,6 +158,7 @@ export function InventoryPage() {
     setCategoryId('');
     setStatus('active');
     setLowStockOnly(false);
+    setSortBy(DEFAULT_SORT);
     setPage(1);
   };
 
@@ -166,98 +200,110 @@ export function InventoryPage() {
       )}
 
       {/* Search and Filters */}
-      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col lg:flex-row gap-3 lg:items-end lg:justify-between">
-        {/* Left: what to look for */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-          <div className="space-y-1 w-full lg:w-80">
-            <label htmlFor="product-search" className="text-sm font-semibold text-zinc-800">
-              Search products
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                id="product-search"
-                type="search"
-                placeholder="Search by name or SKU"
-                value={search}
-                maxLength={120}
-                onChange={(event) => setSearch(event.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:border-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1 w-full lg:w-56">
-            <label
-              htmlFor="product-category-filter"
-              className="text-sm font-semibold text-zinc-800"
-            >
-              Category
-            </label>
-            <select
-              id="product-category-filter"
-              value={categoryId}
-              onChange={(event) => {
-                setCategoryId(event.target.value);
-                setPage(1);
-              }}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-            >
-              <option value="">All categories</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.isActive ? category.name : `${category.name} (inactive)`}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Right: narrow the list */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-          {canManageProducts && (
-            <div className="space-y-1">
-              <span className="block text-sm font-semibold text-zinc-800">Status</span>
-              <div
-                role="group"
-                aria-label="Filter by status"
-                className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
-              >
-                {STATUS_FILTERS.map((filter) => (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    aria-pressed={status === filter.value}
-                    onClick={() => {
-                      setStatus(filter.value);
-                      setPage(1);
-                    }}
-                    className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
-                      status === filter.value
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-600 hover:bg-zinc-100'
-                    }`}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <label className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-800 sm:pb-2">
-            <input
-              type="checkbox"
-              checked={lowStockOnly}
-              onChange={(event) => {
-                setLowStockOnly(event.target.checked);
-                setPage(1);
-              }}
-              className="h-4 w-4 rounded border-zinc-300"
-            />
-            Low stock only
+      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col lg:flex-row lg:items-end gap-4">
+        <div className="space-y-1 w-full lg:flex-1 lg:min-w-[180px]">
+          <label htmlFor="product-search" className="text-sm font-semibold text-zinc-800">
+            Search products
           </label>
+          <div className="relative">
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              id="product-search"
+              type="search"
+              placeholder="Search by name or SKU"
+              value={search}
+              maxLength={120}
+              onChange={(event) => setSearch(event.target.value)}
+              className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:border-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
+            />
+          </div>
         </div>
+
+        <div className="space-y-1 w-full lg:w-48 shrink-0">
+          <label htmlFor="product-category-filter" className="text-sm font-semibold text-zinc-800">
+            Category
+          </label>
+          <select
+            id="product-category-filter"
+            value={categoryId}
+            onChange={(event) => {
+              setCategoryId(event.target.value);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+          >
+            <option value="">All categories</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.isActive ? category.name : `${category.name} (inactive)`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="space-y-1 w-full lg:w-44 shrink-0">
+          <label htmlFor="product-sort" className="block text-sm font-semibold text-zinc-800">
+            Sort by
+          </label>
+          <select
+            id="product-sort"
+            value={sortBy}
+            onChange={(event) => {
+              setSortBy(event.target.value as SortOptionValue);
+              setPage(1);
+            }}
+            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {canManageProducts && (
+          <div className="space-y-1 shrink-0">
+            <span className="block text-sm font-semibold text-zinc-800">Status</span>
+            <div
+              role="group"
+              aria-label="Filter by status"
+              className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
+            >
+              {STATUS_FILTERS.map((filter) => (
+                <button
+                  key={filter.value}
+                  type="button"
+                  aria-pressed={status === filter.value}
+                  onClick={() => {
+                    setStatus(filter.value);
+                    setPage(1);
+                  }}
+                  className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
+                    status === filter.value
+                      ? 'bg-zinc-900 text-white'
+                      : 'text-zinc-600 hover:bg-zinc-100'
+                  }`}
+                >
+                  {filter.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <label className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-800 lg:pb-2 whitespace-nowrap shrink-0">
+          <input
+            type="checkbox"
+            checked={lowStockOnly}
+            onChange={(event) => {
+              setLowStockOnly(event.target.checked);
+              setPage(1);
+            }}
+            className="h-4 w-4 rounded border-zinc-300"
+          />
+          Low stock only
+        </label>
       </div>
 
       {/* Inventory Table */}

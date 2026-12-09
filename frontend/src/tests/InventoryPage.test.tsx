@@ -249,6 +249,40 @@ describe('InventoryPage', () => {
     await waitFor(() => expect(lastListCall()).toMatchObject({ page: 1, lowStock: true }));
   });
 
+  it('sends sort and order to the backend and resets to page 1', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS, 45));
+    renderInventoryPage();
+    await screen.findByText('Showing 1-20 of 45');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ page: 2 }));
+
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'stock:asc' } });
+
+    await waitFor(() =>
+      expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'asc', page: 1 }),
+    );
+  });
+
+  it('resets sort to default when clearing filters', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
+    renderInventoryPage();
+    expect(await screen.findByText('No products yet.')).toBeInTheDocument();
+
+    const sortSelect = screen.getByLabelText('Sort by') as HTMLSelectElement;
+    fireEvent.change(sortSelect, { target: { value: 'sku:desc' } });
+    expect(
+      await screen.findByText('No products match your search or filters.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(sortSelect.value).toBe('name:asc');
+      expect(lastListCall().sort).toBeUndefined();
+      expect(lastListCall().order).toBeUndefined();
+      expect(lastListCall().page).toBe(1);
+    });
+  });
+
   it('shows an empty state with a way to clear the filters', async () => {
     vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
     renderInventoryPage();

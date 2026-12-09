@@ -51,12 +51,16 @@ export interface ProductListItem extends Omit<Product, 'purchasePrice' | 'warnin
 
 // status is honoured for Administrator and Store Staff only; Sales Staff always gets active products
 export type ProductStatusFilter = 'active' | 'inactive' | 'all';
+export type ProductSortField = 'name' | 'sku' | 'stock';
+export type ProductSortOrder = 'asc' | 'desc';
 
 export interface ProductListParams {
   q?: string;
   categoryId?: number;
   status?: ProductStatusFilter;
   lowStock?: boolean;
+  sort?: ProductSortField;
+  order?: ProductSortOrder;
   page: number;
   pageSize: number;
 }
@@ -78,6 +82,8 @@ export async function listProducts(params: ProductListParams): Promise<ProductLi
   if (params.categoryId !== undefined) query.categoryId = params.categoryId;
   if (params.status) query.status = params.status;
   if (params.lowStock) query.lowStock = true;
+  if (params.sort) query.sort = params.sort;
+  if (params.order) query.order = params.order;
   const response = await apiClient.get<ProductListResponse>('/products', { params: query });
   return response.data;
 }
