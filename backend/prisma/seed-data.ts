@@ -91,9 +91,9 @@ const PRODUCTS = [
     selling: '650.00',
     minStock: 10,
   },
-  // Temporary 25 extra products for pagination testing (total 30 products)
+  // Demo data: 25 additional products for catalog and pagination (30 products total)
   {
-    sku: 'MOCK-001',
+    sku: 'MS-OP720',
     name: 'A4Tech OP-720 Wired Mouse',
     category: 'Mice',
     purchase: '280.00',
@@ -101,7 +101,7 @@ const PRODUCTS = [
     minStock: 10,
   },
   {
-    sku: 'MOCK-002',
+    sku: 'CB-ANK1M',
     name: 'Anker PowerLine USB-C Cable 1m',
     category: 'Cables & Chargers',
     purchase: '320.00',
@@ -109,7 +109,7 @@ const PRODUCTS = [
     minStock: 12,
   },
   {
-    sku: 'MOCK-003',
+    sku: 'MN-VA24E',
     name: 'ASUS VA24EHE 24-inch IPS Monitor',
     category: 'Monitors',
     purchase: '14500.00',
@@ -117,7 +117,7 @@ const PRODUCTS = [
     minStock: 4,
   },
   {
-    sku: 'MOCK-004',
+    sku: 'CH-GAN30',
     name: 'Baseus 30W GaN Fast Charger',
     category: 'Cables & Chargers',
     purchase: '850.00',
@@ -125,7 +125,7 @@ const PRODUCTS = [
     minStock: 8,
   },
   {
-    sku: 'MOCK-005',
+    sku: 'MN-GW2480',
     name: 'BenQ GW2480 24-inch Eye-Care Monitor',
     category: 'Monitors',
     purchase: '15200.00',
@@ -133,7 +133,7 @@ const PRODUCTS = [
     minStock: 3,
   },
   {
-    sku: 'MOCK-006',
+    sku: 'KB-K55',
     name: 'Corsair K55 RGB Gaming Keyboard',
     category: 'Keyboards',
     purchase: '3800.00',
@@ -141,7 +141,7 @@ const PRODUCTS = [
     minStock: 5,
   },
   {
-    sku: 'MOCK-007',
+    sku: 'MN-SE2422',
     name: 'Dell SE2422H 24-inch FHD Monitor',
     category: 'Monitors',
     purchase: '13800.00',
@@ -149,7 +149,7 @@ const PRODUCTS = [
     minStock: 4,
   },
   {
-    sku: 'MOCK-008',
+    sku: 'KB-DELL216',
     name: 'Dell KB216 Multimedia Keyboard',
     category: 'Keyboards',
     purchase: '750.00',
@@ -157,7 +157,7 @@ const PRODUCTS = [
     minStock: 10,
   },
   {
-    sku: 'MOCK-009',
+    sku: 'MS-DELL116',
     name: 'Dell MS116 Optical Mouse',
     category: 'Mice',
     purchase: '380.00',
@@ -165,7 +165,7 @@ const PRODUCTS = [
     minStock: 15,
   },
   {
-    sku: 'MOCK-010',
+    sku: 'KB-K511',
     name: 'Fantech K511 Hunter Pro Keyboard',
     category: 'Keyboards',
     purchase: '1100.00',
@@ -173,7 +173,7 @@ const PRODUCTS = [
     minStock: 6,
   },
   {
-    sku: 'MOCK-011',
+    sku: 'MS-HV1001',
     name: 'Havit HV-MS1001 Gaming Mouse',
     category: 'Mice',
     purchase: '620.00',
@@ -181,7 +181,7 @@ const PRODUCTS = [
     minStock: 8,
   },
   {
-    sku: 'MOCK-012',
+    sku: 'KB-HP150',
     name: 'HP 150 Wired Keyboard',
     category: 'Keyboards',
     purchase: '720.00',
@@ -189,7 +189,7 @@ const PRODUCTS = [
     minStock: 10,
   },
   {
-    sku: 'MOCK-013',
+    sku: 'MS-HP1000',
     name: 'HP X1000 Wired Mouse',
     category: 'Mice',
     purchase: '340.00',
@@ -197,7 +197,7 @@ const PRODUCTS = [
     minStock: 12,
   },
   {
-    sku: 'MOCK-014',
+    sku: 'MN-V22V',
     name: 'HP V22v 21.5-inch FHD Monitor',
     category: 'Monitors',
     purchase: '10500.00',
@@ -205,7 +205,7 @@ const PRODUCTS = [
     minStock: 5,
   },
   {
-    sku: 'MOCK-015',
+    sku: 'KB-K2',
     name: 'Keychron K2 Wireless Mechanical Keyboard',
     category: 'Keyboards',
     purchase: '6800.00',
@@ -213,7 +213,7 @@ const PRODUCTS = [
     minStock: 4,
   },
   {
-    sku: 'MOCK-016',
+    sku: 'MN-LG24',
     name: 'LG 24MP400-B 24-inch IPS Monitor',
     category: 'Monitors',
     purchase: '14200.00',
@@ -221,7 +221,7 @@ const PRODUCTS = [
     minStock: 3,
   },
   {
-    sku: 'MOCK-017',
+    sku: 'MS-G102',
     name: 'Logitech G102 Lightsync Gaming Mouse',
     category: 'Mice',
     purchase: '1450.00',
@@ -229,7 +229,7 @@ const PRODUCTS = [
     minStock: 8,
   },
   {
-    sku: 'MOCK-018',
+    sku: 'KB-MK215',
     name: 'Logitech MK215 Wireless Combo Keyboard',
     category: 'Keyboards',
     purchase: '1650.00',
@@ -237,7 +237,7 @@ const PRODUCTS = [
     minStock: 6,
   },
   {
-    sku: 'MOCK-019',
+    sku: 'MN-MP243',
     name: 'MSI Pro MP243X 24-inch Monitor',
     category: 'Monitors',
     purchase: '14900.00',
@@ -245,7 +245,7 @@ const PRODUCTS = [
     minStock: 4,
   },
   {
-    sku: 'MOCK-020',
+    sku: 'MS-DAESS',
     name: 'Razer DeathAdder Essential Mouse',
     category: 'Mice',
     purchase: '1950.00',
@@ -253,7 +253,7 @@ const PRODUCTS = [
     minStock: 6,
   },
   {
-    sku: 'MOCK-021',
+    sku: 'KB-K552',
     name: 'Redragon K552 Kumara Mechanical Keyboard',
     category: 'Keyboards',
     purchase: '2900.00',
@@ -261,7 +261,7 @@ const PRODUCTS = [
     minStock: 5,
   },
   {
-    sku: 'MOCK-022',
+    sku: 'MN-LF24T',
     name: 'Samsung LF24T350FHW 24-inch Monitor',
     category: 'Monitors',
     purchase: '14600.00',
@@ -269,7 +269,7 @@ const PRODUCTS = [
     minStock: 4,
   },
   {
-    sku: 'MOCK-023',
+    sku: 'CB-UG2M',
     name: 'Ugreen Braided HDMI 2.0 Cable 2m',
     category: 'Cables & Chargers',
     purchase: '480.00',
@@ -277,7 +277,7 @@ const PRODUCTS = [
     minStock: 10,
   },
   {
-    sku: 'MOCK-024',
+    sku: 'CH-UG65W',
     name: 'Ugreen 65W USB-C PD Wall Charger',
     category: 'Cables & Chargers',
     purchase: '1750.00',
@@ -285,7 +285,7 @@ const PRODUCTS = [
     minStock: 5,
   },
   {
-    sku: 'MOCK-025',
+    sku: 'MN-MI24',
     name: 'Xiaomi Mi 23.8-inch Desktop Monitor',
     category: 'Monitors',
     purchase: '13200.00',
@@ -346,6 +346,38 @@ const OPENING_ORDERS = [
     lines: [
       { sku: 'MN-24LED', qty: 12, costCents: 1100000 },
       { sku: 'CB-HDMI15', qty: 60, costCents: 12000 },
+    ],
+  },
+  // Demo opening stock for the extra catalog products (leaves 2 low-stock and 1 out-of-stock for demos)
+  {
+    poNumber: 'PO-2026-000003',
+    supplier: 'Gadget Hub',
+    lines: [
+      { sku: 'MS-OP720', qty: 35, costCents: 28000 },
+      { sku: 'CB-ANK1M', qty: 40, costCents: 32000 },
+      { sku: 'MN-VA24E', qty: 10, costCents: 1450000 },
+      { sku: 'CH-GAN30', qty: 3, costCents: 85000 }, // low stock (3 < minStock 8)
+      { sku: 'MN-GW2480', qty: 8, costCents: 1520000 },
+      { sku: 'KB-K55', qty: 15, costCents: 380000 },
+      { sku: 'MN-SE2422', qty: 12, costCents: 1380000 },
+      { sku: 'KB-DELL216', qty: 30, costCents: 75000 },
+      { sku: 'MS-DELL116', qty: 45, costCents: 38000 },
+      { sku: 'KB-K511', qty: 18, costCents: 110000 },
+      { sku: 'MS-HV1001', qty: 25, costCents: 62000 },
+      { sku: 'KB-HP150', qty: 28, costCents: 72000 },
+      { sku: 'MS-HP1000', qty: 36, costCents: 34000 },
+      { sku: 'MN-V22V', qty: 11, costCents: 1050000 },
+      { sku: 'KB-K2', qty: 14, costCents: 680000 },
+      { sku: 'MN-LG24', qty: 9, costCents: 1420000 },
+      { sku: 'MS-G102', qty: 24, costCents: 145000 },
+      { sku: 'KB-MK215', qty: 16, costCents: 165000 },
+      { sku: 'MN-MP243', qty: 10, costCents: 1490000 },
+      { sku: 'MS-DAESS', qty: 20, costCents: 195000 },
+      { sku: 'KB-K552', qty: 2, costCents: 290000 }, // low stock (2 < minStock 5)
+      { sku: 'MN-LF24T', qty: 9, costCents: 1460000 },
+      { sku: 'CB-UG2M', qty: 50, costCents: 48000 },
+      { sku: 'CH-UG65W', qty: 18, costCents: 175000 },
+      // MN-MI24 intentionally omitted -> 0 stock (Out of Stock)
     ],
   },
 ] as const;
