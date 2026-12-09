@@ -39,7 +39,7 @@ describe('products API', () => {
     });
   });
 
-  it('sends search, category, status and low stock filters to the backend', async () => {
+  it('sends search, category, status, low stock, sort and order filters to the backend', async () => {
     vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
       data: { items: [], page: 2, pageSize: 20, total: 0 },
     } as never);
@@ -49,11 +49,22 @@ describe('products API', () => {
       categoryId: 3,
       status: 'all',
       lowStock: true,
+      sort: 'stock',
+      order: 'desc',
       page: 2,
       pageSize: 20,
     });
     expect(apiClient.get).toHaveBeenCalledWith('/products', {
-      params: { q: 'KEY', categoryId: 3, status: 'all', lowStock: true, page: 2, pageSize: 20 },
+      params: {
+        q: 'KEY',
+        categoryId: 3,
+        status: 'all',
+        lowStock: true,
+        sort: 'stock',
+        order: 'desc',
+        page: 2,
+        pageSize: 20,
+      },
     });
   });
 
