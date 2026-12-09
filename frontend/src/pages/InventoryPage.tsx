@@ -14,7 +14,12 @@ import { getStockStatus } from '../utils/stock';
 import { fetchCategories } from '../services/api';
 import type { CategoryItem } from '../services/api';
 import { listProducts } from '../services/products';
-import type { ProductListItem, ProductStatusFilter } from '../services/products';
+import type {
+  ProductListItem,
+  ProductSortField,
+  ProductSortOrder,
+  ProductStatusFilter,
+} from '../services/products';
 import { useAuth } from '../context/AuthContext';
 
 // IMS-12 | FR-PRD-06: the backend pages the list; 20 rows per page (BA decision on IMS-12)
@@ -24,6 +29,19 @@ const STATUS_FILTERS: { value: ProductStatusFilter; label: string }[] = [
   { value: 'active', label: 'Active' },
   { value: 'inactive', label: 'Inactive' },
   { value: 'all', label: 'All' },
+];
+
+type SortOptionValue = `${ProductSortField}:${ProductSortOrder}`;
+
+const DEFAULT_SORT: SortOptionValue = 'name:asc';
+
+const SORT_OPTIONS: { value: SortOptionValue; label: string }[] = [
+  { value: 'name:asc', label: 'Name (A–Z)' },
+  { value: 'name:desc', label: 'Name (Z–A)' },
+  { value: 'sku:asc', label: 'SKU (A–Z)' },
+  { value: 'sku:desc', label: 'SKU (Z–A)' },
+  { value: 'stock:asc', label: 'Stock (Low–High)' },
+  { value: 'stock:desc', label: 'Stock (High–Low)' },
 ];
 
 export function InventoryPage() {
@@ -45,6 +63,7 @@ export function InventoryPage() {
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<ProductStatusFilter>('active');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [sortBy, setSortBy] = useState<SortOptionValue>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -89,11 +108,13 @@ export function InventoryPage() {
     let active = true;
     setIsLoading(true);
     setError(null);
+    const [sortField, sortOrder] = sortBy.split(':') as [ProductSortField, ProductSortOrder];
     listProducts({
       q: debouncedSearch || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
       status: canManageProducts ? status : undefined,
       lowStock: lowStockOnly || undefined,
+      ...(sortBy !== DEFAULT_SORT ? { sort: sortField, order: sortOrder } : {}),
       page,
       pageSize: PAGE_SIZE,
     })
@@ -111,10 +132,23 @@ export function InventoryPage() {
     return () => {
       active = false;
     };
-  }, [debouncedSearch, categoryId, status, lowStockOnly, page, canManageProducts, reloadKey]);
+  }, [
+    debouncedSearch,
+    categoryId,
+    status,
+    lowStockOnly,
+    sortBy,
+    page,
+    canManageProducts,
+    reloadKey,
+  ]);
 
   const hasFilters =
-    debouncedSearch !== '' || categoryId !== '' || lowStockOnly || status !== 'active';
+    debouncedSearch !== '' ||
+    categoryId !== '' ||
+    lowStockOnly ||
+    status !== 'active' ||
+    sortBy !== DEFAULT_SORT;
 
   const clearFilters = () => {
     setSearch('');
@@ -122,6 +156,7 @@ export function InventoryPage() {
     setCategoryId('');
     setStatus('active');
     setLowStockOnly(false);
+    setSortBy(DEFAULT_SORT);
     setPage(1);
   };
 
@@ -210,8 +245,29 @@ export function InventoryPage() {
           </div>
         </div>
 
-        {/* Right: narrow the list */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+        {/* Right: narrow and sort the list */}
+        <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:items-end">
+          <div className="space-y-1">
+            <label htmlFor="product-sort" className="block text-sm font-semibold text-zinc-800">
+              Sort by
+            </label>
+            <select
+              id="product-sort"
+              value={sortBy}
+              onChange={(event) => {
+                setSortBy(event.target.value as SortOptionValue);
+                setPage(1);
+              }}
+              className="w-full sm:w-44 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {canManageProducts && (
             <div className="space-y-1">
               <span className="block text-sm font-semibold text-zinc-800">Status</span>
