@@ -209,6 +209,18 @@ describe('InventoryPage', () => {
     await waitFor(() => expect(lastListCall()).toMatchObject({ lowStock: true, page: 1 }));
   });
 
+  it('starts with "Low stock only" ticked when opened from the Dashboard card (?lowStock=1)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/inventory?lowStock=1']}>
+        <InventoryPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Logitech M90 Mouse');
+
+    expect(screen.getByLabelText('Low stock only')).toBeChecked();
+    expect(lastListCall()).toMatchObject({ lowStock: true, page: 1 });
+  });
+
   it('pages through results on the server', async () => {
     vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS, 45));
     renderInventoryPage();

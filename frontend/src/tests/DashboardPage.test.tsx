@@ -80,6 +80,10 @@ describe('DashboardPage', () => {
     renderPage();
 
     const card = await screen.findByRole('link', { name: 'Low Stock Alerts: 7 Items' });
-    expect(card).toHaveAttribute('href', '/inventory');
+    expect(card).toHaveAttribute('href', '/inventory?lowStock=1');
+    expect(screen.getByRole('link', { name: 'Total Products: 1,280' })).toHaveAttribute(
+      'href',
+      '/inventory',
+    );
   });
 });

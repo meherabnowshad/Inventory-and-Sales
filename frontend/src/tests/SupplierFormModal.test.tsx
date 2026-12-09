@@ -168,6 +168,8 @@ describe('SupplierFormModal (IMS-15)', () => {
     render(<SupplierFormModal supplier={null} onClose={onClose} onSaved={onSaved} />);
 
     fillNewSupplier(); // new phone and address; contact person and email left empty
+    // Typed in another case: it matches only ignoring case, so it must not rename the supplier
+    fireEvent.change(screen.getByLabelText(labels.name), { target: { value: 'rahman traders' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Edit existing supplier' }));
 
@@ -176,6 +178,7 @@ describe('SupplierFormModal (IMS-15)', () => {
       'You are editing the existing supplier "Rahman Traders"',
     );
     // The user's new values stay; empty fields take the existing values instead of erasing them
+    expect(screen.getByLabelText(labels.name)).toHaveValue('Rahman Traders'); // existing spelling
     expect(screen.getByLabelText(labels.phone)).toHaveValue('01811000002');
     expect(screen.getByLabelText(labels.address)).toHaveValue('Chattogram');
     expect(screen.getByLabelText(labels.contactPerson)).toHaveValue('Karim');

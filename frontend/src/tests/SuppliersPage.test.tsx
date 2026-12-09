@@ -152,6 +152,36 @@ describe('SuppliersPage (IMS-15)', () => {
     expect(screen.getByLabelText(/^Phone/)).toHaveValue('01811000001');
   });
 
+  it('moves to the new last page when the current page becomes empty after a change', async () => {
+    // Active filter, page 3 of 3 holds one supplier; deactivating it leaves 40 active suppliers
+    const list = vi.mocked(suppliersApi.listSuppliers);
+    list.mockImplementation(async (params) => {
+      if (params.page === 1) return { items: SUPPLIERS, page: 1, size: PAGE_SIZE, total: 41 };
+      if (params.page === 2) return { items: SUPPLIERS, page: 2, size: PAGE_SIZE, total: 41 };
+      return { items: [SUPPLIERS[0]], page: 3, size: PAGE_SIZE, total: 41 };
+    });
+    vi.spyOn(suppliersApi, 'updateSupplier').mockResolvedValue(makeSupplier({ isActive: false }));
+    render(<SuppliersPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Showing 41-41 of 41')).toBeInTheDocument();
+
+    // After the change the API has 40 suppliers: page 3 is empty, page 2 is the last one
+    list.mockImplementation(async (params) =>
+      params.page === 3
+        ? { items: [], page: 3, size: PAGE_SIZE, total: 40 }
+        : { items: SUPPLIERS, page: params.page, size: PAGE_SIZE, total: 40 },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Rahman Traders' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+
+    expect(await screen.findByText('Showing 21-40 of 40')).toBeInTheDocument();
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+    expect(lastListCall()).toMatchObject({ page: 2 });
+    expect(screen.queryByText(/No suppliers match/)).not.toBeInTheDocument();
+  });
+
   it('deactivates a supplier after confirmation', async () => {
     vi.spyOn(suppliersApi, 'updateSupplier').mockResolvedValue(makeSupplier({ isActive: false }));
     render(<SuppliersPage />);

@@ -68,7 +68,7 @@ export function DashboardPage() {
       value: formatCount(lowStockCount, 'Item'),
       icon: AlertTriangle,
       color: 'bg-amber-600 text-white shadow-sm',
-      to: '/inventory',
+      to: '/inventory?lowStock=1', // opens Inventory with "Low stock only" ticked
     },
     {
       // No sales summary API yet, so this card stays a placeholder

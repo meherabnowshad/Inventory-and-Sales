@@ -48,14 +48,21 @@ export function SuppliersPage() {
     listSuppliers({ q: debouncedSearch || undefined, status, page, size: PAGE_SIZE })
       .then((response) => {
         if (!active) return;
+        // This page became empty (e.g. its last supplier was deactivated while a status filter is
+        // on) but others still match: go to the new last page instead of showing "no suppliers".
+        // Loading stays on, as the page change starts the next request at once
+        if (response.items.length === 0 && response.total > 0 && page > 1) {
+          setPage(Math.ceil(response.total / PAGE_SIZE));
+          return;
+        }
         setSuppliers(response.items);
         setTotal(response.total);
+        setIsLoading(false);
       })
       .catch(() => {
-        if (active) setError('Could not load suppliers. Please try again.');
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
+        if (!active) return;
+        setError('Could not load suppliers. Please try again.');
+        setIsLoading(false);
       });
     return () => {
       active = false;

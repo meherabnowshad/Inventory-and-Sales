@@ -160,13 +160,15 @@ export function SupplierFormModal({ supplier, onClose, onSaved }: SupplierFormMo
 
   // "Edit existing supplier": keep what the user typed, but save it onto the existing
   // supplier (PATCH with only the changed fields) instead of creating a second one. Fields the user
-  // left empty take the existing value, so an empty field does not erase what was already saved
+  // left empty take the existing value, so an empty field does not erase what was already saved.
+  // The name keeps the existing spelling: it matched only ignoring case and spaces, and the user
+  // came here to update details, not to rename (review follow-up on PR #75)
   const editExisting = (existing: Supplier) => {
     setValues((current) => {
       const keep = (field: FieldName, saved: string | null) =>
         current[field].trim() === '' ? (saved ?? '') : current[field];
       return {
-        name: keep('name', existing.name),
+        name: existing.name,
         contactPerson: keep('contactPerson', existing.contactPerson),
         phone: keep('phone', existing.phone),
         email: keep('email', existing.email),
