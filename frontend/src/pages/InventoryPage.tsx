@@ -198,107 +198,10 @@ export function InventoryPage() {
       )}
 
       {/* Search and Filters */}
-      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col lg:flex-row gap-3 lg:items-end lg:justify-between">
-        {/* Left: what to look for */}
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
-          <div className="space-y-1 w-full lg:w-80">
-            <label htmlFor="product-search" className="text-sm font-semibold text-zinc-800">
-              Search products
-            </label>
-            <div className="relative">
-              <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                id="product-search"
-                type="search"
-                placeholder="Search by name or SKU"
-                value={search}
-                maxLength={120}
-                onChange={(event) => setSearch(event.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:border-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-1 w-full lg:w-56">
-            <label
-              htmlFor="product-category-filter"
-              className="text-sm font-semibold text-zinc-800"
-            >
-              Category
-            </label>
-            <select
-              id="product-category-filter"
-              value={categoryId}
-              onChange={(event) => {
-                setCategoryId(event.target.value);
-                setPage(1);
-              }}
-              className="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-            >
-              <option value="">All categories</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.isActive ? category.name : `${category.name} (inactive)`}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Right: narrow and sort the list */}
-        <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:items-end">
-          <div className="space-y-1">
-            <label htmlFor="product-sort" className="block text-sm font-semibold text-zinc-800">
-              Sort by
-            </label>
-            <select
-              id="product-sort"
-              value={sortBy}
-              onChange={(event) => {
-                setSortBy(event.target.value as SortOptionValue);
-                setPage(1);
-              }}
-              className="w-full sm:w-44 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-            >
-              {SORT_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {canManageProducts && (
-            <div className="space-y-1">
-              <span className="block text-sm font-semibold text-zinc-800">Status</span>
-              <div
-                role="group"
-                aria-label="Filter by status"
-                className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
-              >
-                {STATUS_FILTERS.map((filter) => (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    aria-pressed={status === filter.value}
-                    onClick={() => {
-                      setStatus(filter.value);
-                      setPage(1);
-                    }}
-                    className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
-                      status === filter.value
-                        ? 'bg-zinc-900 text-white'
-                        : 'text-zinc-600 hover:bg-zinc-100'
-                    }`}
-                  >
-                    {filter.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <label className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-800 sm:pb-2">
+      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm space-y-3">
+        {/* Top-right: Low stock toggle */}
+        <div className="flex justify-end">
+          <label className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-800">
             <input
               type="checkbox"
               checked={lowStockOnly}
@@ -310,6 +213,109 @@ export function InventoryPage() {
             />
             Low stock only
           </label>
+        </div>
+
+        {/* Main row: Search, Category, Sort by, and Status aligned */}
+        <div className="flex flex-col lg:flex-row gap-3 lg:items-end lg:justify-between">
+          {/* Left: what to look for */}
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <div className="space-y-1 w-full lg:w-72">
+              <label htmlFor="product-search" className="text-sm font-semibold text-zinc-800">
+                Search products
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="product-search"
+                  type="search"
+                  placeholder="Search by name or SKU"
+                  value={search}
+                  maxLength={120}
+                  onChange={(event) => setSearch(event.target.value)}
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:border-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1 w-full lg:w-52">
+              <label
+                htmlFor="product-category-filter"
+                className="text-sm font-semibold text-zinc-800"
+              >
+                Category
+              </label>
+              <select
+                id="product-category-filter"
+                value={categoryId}
+                onChange={(event) => {
+                  setCategoryId(event.target.value);
+                  setPage(1);
+                }}
+                className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+              >
+                <option value="">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.isActive ? category.name : `${category.name} (inactive)`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Right: sort and status */}
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <div className="space-y-1">
+              <label htmlFor="product-sort" className="block text-sm font-semibold text-zinc-800">
+                Sort by
+              </label>
+              <select
+                id="product-sort"
+                value={sortBy}
+                onChange={(event) => {
+                  setSortBy(event.target.value as SortOptionValue);
+                  setPage(1);
+                }}
+                className="w-full sm:w-44 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+              >
+                {SORT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {canManageProducts && (
+              <div className="space-y-1">
+                <span className="block text-sm font-semibold text-zinc-800">Status</span>
+                <div
+                  role="group"
+                  aria-label="Filter by status"
+                  className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
+                >
+                  {STATUS_FILTERS.map((filter) => (
+                    <button
+                      key={filter.value}
+                      type="button"
+                      aria-pressed={status === filter.value}
+                      onClick={() => {
+                        setStatus(filter.value);
+                        setPage(1);
+                      }}
+                      className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
+                        status === filter.value
+                          ? 'bg-zinc-900 text-white'
+                          : 'text-zinc-600 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {filter.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
