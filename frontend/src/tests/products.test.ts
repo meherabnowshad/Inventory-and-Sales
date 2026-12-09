@@ -29,11 +29,32 @@ describe('products API', () => {
     vi.restoreAllMocks();
   });
 
-  it('lists products and returns the response data', async () => {
-    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: [product] } as never);
+  it('lists one page of products with only the filters that are set', async () => {
+    const page = { items: [], page: 1, pageSize: 20, total: 0 };
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({ data: page } as never);
 
-    await expect(listProducts()).resolves.toEqual([product]);
-    expect(apiClient.get).toHaveBeenCalledWith('/products');
+    await expect(listProducts({ q: '', page: 1, pageSize: 20 })).resolves.toEqual(page);
+    expect(apiClient.get).toHaveBeenCalledWith('/products', {
+      params: { page: 1, pageSize: 20 },
+    });
+  });
+
+  it('sends search, category, status and low stock filters to the backend', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValueOnce({
+      data: { items: [], page: 2, pageSize: 20, total: 0 },
+    } as never);
+
+    await listProducts({
+      q: 'KEY',
+      categoryId: 3,
+      status: 'all',
+      lowStock: true,
+      page: 2,
+      pageSize: 20,
+    });
+    expect(apiClient.get).toHaveBeenCalledWith('/products', {
+      params: { q: 'KEY', categoryId: 3, status: 'all', lowStock: true, page: 2, pageSize: 20 },
+    });
   });
 
   it('gets one product by id', async () => {
