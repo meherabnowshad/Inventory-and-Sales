@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 
 import { Lock, User, AlertCircle, Eye, EyeOff, Box } from 'lucide-react';
 
-
 import { useAuth } from '../context/AuthContext';
 
 export function LoginPage() {
@@ -90,7 +89,9 @@ export function LoginPage() {
         <h1 className="mt-4 text-center text-4xl font-bold tracking-tight text-white">
           <span className="text-teal-400">Smart</span>Mart
         </h1>
-        <p className="mt-1.5 text-center text-xs italic text-slate-500">Inventory &amp; Sales Management</p>
+        <p className="mt-1.5 text-center text-xs italic text-slate-500">
+          Inventory &amp; Sales Management
+        </p>
       </div>
 
       <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
