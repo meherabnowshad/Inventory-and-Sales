@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { UsersService } from './users.service';
 
@@ -56,6 +56,13 @@ describe('UsersService', () => {
     tx.auditLog.create.mockResolvedValue({});
     tx.refreshToken.updateMany.mockResolvedValue({ count: 1 });
     service = new UsersService(prisma as never);
+  });
+
+  it('rejects a page that produces an unsafe offset', async () => {
+    await expect(
+      service.findAll({ page: Number.MAX_SAFE_INTEGER, size: 100 } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('creates a user with Argon2 hash and never exposes password data', async () => {
