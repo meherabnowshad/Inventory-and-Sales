@@ -400,6 +400,44 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       }
     });
 
+    it('validates the page parameter and accepts page 1', async () => {
+      const adminToken = getRoleToken(UserRole.Administrator);
+      for (const page of ['100000000000000000000', '1000000000000000']) {
+        const res = await request(app.getHttpServer())
+          .get(`/api/users?page=${page}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        const body = JSON.stringify(res.body).toLowerCase();
+        expect(res.status).toBe(400);
+        expect(body).toContain('page');
+        expect(body).not.toContain('prisma');
+        expect(body).not.toContain('stack');
+        expect(body).not.toContain('skip');
+      }
+
+      const res = await request(app.getHttpServer())
+        .get('/api/users?page=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.page).toBe(1);
+    });
+
+    it('returns 403 for Sales Staff and 401 without a token', async () => {
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+      const salesStaffToken = getRoleToken(
+        UserRole.SalesStaff,
+        loginRes.body.accessToken || loginRes.body.token,
+      );
+      const forbidden = await request(app.getHttpServer())
+        .get('/api/users')
+        .set('Authorization', `Bearer ${salesStaffToken}`);
+      expect(forbidden.status).toBe(403);
+
+      const unauthenticated = await request(app.getHttpServer()).get('/api/users');
+      expect(unauthenticated.status).toBe(401);
+    });
+
     it('rafi and mitu get 403 on every users route', async () => {
       for (const role of [UserRole.SalesStaff, UserRole.StoreStaff]) {
         const token = getRoleToken(role);
