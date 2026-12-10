@@ -66,6 +66,7 @@ export function InventoryPage() {
   const [lowStockOnly, setLowStockOnly] = useState(
     () => new URLSearchParams(location.search).get('lowStock') === '1',
   );
+  const [sortBy, setSortBy] = useState<SortOptionValue>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
