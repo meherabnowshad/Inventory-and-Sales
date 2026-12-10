@@ -400,6 +400,44 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       }
     });
 
+    it('validates the page parameter and accepts page 1', async () => {
+      const adminToken = getRoleToken(UserRole.Administrator);
+      for (const page of ['100000000000000000000', '1000000000000000']) {
+        const res = await request(app.getHttpServer())
+          .get(`/api/users?page=${page}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        const body = JSON.stringify(res.body).toLowerCase();
+        expect(res.status).toBe(400);
+        expect(body).toContain('page');
+        expect(body).not.toContain('prisma');
+        expect(body).not.toContain('stack');
+        expect(body).not.toContain('skip');
+      }
+
+      const res = await request(app.getHttpServer())
+        .get('/api/users?page=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      expect(res.body.page).toBe(1);
+    });
+
+    it('returns 403 for Sales Staff and 401 without a token', async () => {
+      const loginRes = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+      const salesStaffToken = getRoleToken(
+        UserRole.SalesStaff,
+        loginRes.body.accessToken || loginRes.body.token,
+      );
+      const forbidden = await request(app.getHttpServer())
+        .get('/api/users')
+        .set('Authorization', `Bearer ${salesStaffToken}`);
+      expect(forbidden.status).toBe(403);
+
+      const unauthenticated = await request(app.getHttpServer()).get('/api/users');
+      expect(unauthenticated.status).toBe(401);
+    });
+
     it('rafi and mitu get 403 on every users route', async () => {
       for (const role of [UserRole.SalesStaff, UserRole.StoreStaff]) {
         const token = getRoleToken(role);
@@ -424,6 +462,92 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
           expect(res.body.code).toBe('FORBIDDEN_ROLE');
         }
       }
+    });
+
+    describe('IMS-07.03: user route ID validation', () => {
+      const routes = [
+        { method: 'GET', url: (id: string) => `/api/users/${id}` },
+        { method: 'GET', url: (id: string) => `/api/users/${id}/audit` },
+        { method: 'PATCH', url: (id: string) => `/api/users/${id}` },
+      ] as const;
+
+      const sendRequest = (method: 'GET' | 'PATCH', url: string, token?: string) => {
+        const pending =
+          method === 'PATCH'
+            ? request(app.getHttpServer()).patch(url).send({ name: 'QA probe' })
+            : request(app.getHttpServer()).get(url);
+        return token ? pending.set('Authorization', `Bearer ${token}`) : pending;
+      };
+
+      const expectSafeErrorBody = (body: unknown) => {
+        const serializedBody = (JSON.stringify(body) ?? '').toLowerCase();
+        expect(serializedBody).not.toContain('prisma');
+        expect(serializedBody).not.toContain('stack');
+        expect(serializedBody).not.toMatch(
+          /(?:[a-z]:\\|(?:^|[\s"'])\/(?:[^/\\\s]+[\\/])+)[^"'\s]*\.(?:ts|js|json|prisma)/i,
+        );
+      };
+
+      it('rejects invalid IDs with 400 for all three routes', async () => {
+        const token = getRoleToken(UserRole.Administrator);
+        const invalidIds = [
+          '9223372036854775807',
+          '99999999999999999999',
+          '9007199254740992',
+          'abc',
+          '0',
+          '-1',
+          '1.5',
+        ];
+
+        for (const id of invalidIds) {
+          for (const route of routes) {
+            const response = await sendRequest(route.method, route.url(id), token);
+            expect(response.status, `${route.method} ${route.url(id)}`).toBe(400);
+            expect([response.body.message].flat().join(' ')).toContain('id');
+            expectSafeErrorBody(response.body);
+          }
+        }
+      });
+
+      it('returns 404 for valid but nonexistent IDs on all three routes', async () => {
+        const token = getRoleToken(UserRole.Administrator);
+
+        for (const id of ['99999999', '9007199254740991']) {
+          for (const route of routes) {
+            const response = await sendRequest(route.method, route.url(id), token);
+            expect(response.status, `${route.method} ${route.url(id)}`).toBe(404);
+            expect([response.body.message].flat().join(' ')).toContain(`User ${id} not found`);
+            expectSafeErrorBody(response.body);
+          }
+        }
+      });
+
+      it('checks role authorization before validating oversized IDs', async () => {
+        const loginRes = await request(app.getHttpServer())
+          .post('/api/auth/login')
+          .send({ usernameOrEmail: 'rafi', password: 'Smart@1234' });
+        const token = getRoleToken(
+          UserRole.SalesStaff,
+          loginRes.body.accessToken || loginRes.body.token,
+        );
+
+        for (const route of routes) {
+          const oversizedId = '9223372036854775807';
+          const response = await sendRequest(route.method, route.url(oversizedId), token);
+          expect(response.status, `${route.method} ${route.url(oversizedId)}`).toBe(403);
+          expectSafeErrorBody(response.body);
+        }
+      });
+
+      it('requires authentication for all three routes', async () => {
+        for (const route of routes) {
+          const oversizedId = '9223372036854775807';
+          const response = await sendRequest(route.method, route.url(oversizedId));
+          expect(response.status, `${route.method} ${route.url(oversizedId)}`).toBe(401);
+          expectSafeErrorBody(response.body);
+        }
+      });
     });
 
     it('sadia can create a user and the created user can log in', async () => {
