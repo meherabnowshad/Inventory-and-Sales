@@ -12,6 +12,7 @@ import { NoAccessPage } from './pages/NoAccessPage';
 import { StaffPage } from './pages/StaffPage';
 import { NewProductPage } from './pages/NewProductPage';
 import { EditProductPage } from './pages/EditProductPage';
+import { SuppliersPage } from './pages/SuppliersPage';
 
 export function App() {
   return (
@@ -52,6 +53,11 @@ export function App() {
                 }
               >
                 <Route path="categories" element={<CategoriesPage />} />
+              </Route>
+
+              {/* IMS-15: suppliers for the roles that purchase (Administrator, Store Staff), as in the IMS-14 API */}
+              <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
+                <Route path="suppliers" element={<SuppliersPage />} />
               </Route>
 
               {/* Administrator & Sales Staff: Sales */}

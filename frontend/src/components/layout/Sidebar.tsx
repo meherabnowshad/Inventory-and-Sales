@@ -9,6 +9,8 @@ import {
   Tags,
   Users,
   PlusCircle,
+  Truck,
+  X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { UserRole } from '../../types/auth';
@@ -47,6 +49,12 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     allowedRoles: ['Administrator', 'Sales Staff', 'Store Staff'],
   },
   {
+    label: 'Suppliers',
+    to: '/suppliers',
+    icon: Truck,
+    allowedRoles: ['Administrator', 'Store Staff'],
+  },
+  {
     label: 'Staff',
     to: '/staff',
     icon: Users,
@@ -60,7 +68,14 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
   },
 ];
 
-export function Sidebar() {
+interface SidebarProps {
+  // Small screens only: whether the slide-in menu is open, and how to close it.
+  // From md (768px) up the sidebar is always shown and these are not used
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -75,7 +90,14 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="w-64 bg-[#14171c] text-zinc-300 flex flex-col shrink-0 min-h-screen border-r border-zinc-800/80">
+    // Small screens: fixed panel that slides in over the page (opened from the Header menu button).
+    // md and up: part of the page layout, always visible, as before
+    <aside
+      id="app-sidebar"
+      className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#14171c] text-zinc-300 flex flex-col shrink-0 border-r border-zinc-800/80 transition-[transform,visibility] duration-200 md:static md:min-h-screen md:translate-x-0 md:visible ${
+        isOpen ? 'translate-x-0' : '-translate-x-full invisible'
+      }`}
+    >
       {/* Brand Header */}
       <div className="h-16 flex items-center gap-3 px-6 border-b border-zinc-800/90">
         <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-zinc-700 via-zinc-800 to-zinc-950 flex items-center justify-center text-zinc-100 shadow-md border border-zinc-700/60">
@@ -84,6 +106,16 @@ export function Sidebar() {
         <div>
           <h1 className="font-bold text-white text-base leading-tight">SmartMart</h1>
         </div>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close menu"
+            className="ml-auto p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 md:hidden"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* User Role Card */}
@@ -118,6 +150,7 @@ export function Sidebar() {
               key={item.to}
               to={item.to}
               end={item.to === '/'}
+              onClick={onClose} // small screens: close the menu after choosing a page
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
                   isActive

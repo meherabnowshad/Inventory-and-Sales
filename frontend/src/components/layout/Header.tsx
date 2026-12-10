@@ -1,8 +1,14 @@
-import { LogOut } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
-export function Header() {
+interface HeaderProps {
+  // Small screens only: opens the slide-in sidebar. Left out, no menu button is shown
+  onMenuClick?: () => void;
+  isMenuOpen?: boolean;
+}
+
+export function Header({ onMenuClick, isMenuOpen = false }: HeaderProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -12,8 +18,20 @@ export function Header() {
   };
 
   return (
-    <header className="h-16 bg-white/95 backdrop-blur border-b border-zinc-200 px-6 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
+    <header className="h-16 bg-white/95 backdrop-blur border-b border-zinc-200 px-4 md:px-6 flex items-center justify-between sticky top-0 z-10 shadow-[0_1px_2px_rgba(0,0,0,0.02)]">
       <div className="flex items-center gap-3">
+        {onMenuClick && (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            aria-label="Open menu"
+            aria-expanded={isMenuOpen}
+            aria-controls="app-sidebar"
+            className="p-1.5 -ml-1.5 rounded-lg text-zinc-700 hover:bg-zinc-100 md:hidden"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <h2 className="text-lg font-bold text-zinc-900 tracking-tight">SmartMart</h2>
       </div>
 

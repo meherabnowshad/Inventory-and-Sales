@@ -104,17 +104,20 @@ describe('CategoriesPage (IMS-09.1 / FR-CAT-04)', () => {
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
     // IMS-09.3: Deactivate and Delete are write actions too
     expect(screen.queryByRole('button', { name: /^Deactivate / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Reactivate / })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Delete / })).not.toBeInTheDocument();
   });
 
   // IMS-09.3 (FR-CAT-03): Deactivate with confirmation; the confirm dialog itself is tested in CategoryConfirmDialog.test.tsx
-  it('shows Deactivate only on active rows, and Delete on every row', async () => {
+  it('shows Deactivate on active rows, Reactivate on inactive rows, and Delete on every row', async () => {
     vi.spyOn(api, 'fetchCategories').mockResolvedValue([keyboards, headsets]);
     render(<CategoriesPage />);
 
     await screen.findByText('Keyboards');
     expect(screen.getByRole('button', { name: 'Deactivate Keyboards' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Deactivate Headsets' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reactivate Headsets' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reactivate Keyboards' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete Keyboards' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Delete Headsets' })).toBeInTheDocument();
   });
@@ -149,6 +152,24 @@ describe('CategoriesPage (IMS-09.1 / FR-CAT-04)', () => {
     await waitFor(() =>
       expect(screen.getByText('Keyboards').closest('tr')).toHaveTextContent(/Keyboards.*Inactive/),
     );
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('after confirming Reactivate: sends isActive=true, shows the message and reloads the list', async () => {
+    const list = vi.spyOn(api, 'fetchCategories').mockResolvedValue([headsets]);
+    const patch = vi.spyOn(api, 'setCategoryActive').mockResolvedValue();
+    render(<CategoriesPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reactivate Headsets' }));
+    expect(screen.getByRole('heading', { name: 'Reactivate category?' })).toBeInTheDocument();
+    expect(patch).not.toHaveBeenCalled();
+
+    list.mockResolvedValue([{ ...headsets, isActive: true }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+    expect(await screen.findByText('Category "Headsets" reactivated.')).toBeInTheDocument();
+    expect(patch).toHaveBeenCalledWith(headsets.id, true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(list).toHaveBeenCalledTimes(2);
   });
 });
