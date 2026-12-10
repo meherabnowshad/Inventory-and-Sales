@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Ban, Loader2, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
+import { AlertTriangle, Ban, Loader2, Pencil, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react';
 import { CategoryConfirmDialog } from '../components/categories/CategoryConfirmDialog';
 import { CategoryFormModal } from '../components/categories/CategoryFormModal';
 import { useAuth } from '../context/AuthContext';
@@ -14,7 +14,7 @@ const FILTERS: { value: CategoryStatusFilter; label: string }[] = [
 
 // IMS-09.1: category list with product counts and an active/inactive filter.
 // IMS-09.2: "Add category" and per-row "Edit" open components/categories/CategoryFormModal.tsx.
-// IMS-09.3: per-row "Deactivate" and "Delete" open components/categories/CategoryConfirmDialog.tsx.
+// IMS-09.3: per-row "Deactivate" (or "Reactivate" on inactive rows) and "Delete" open components/categories/CategoryConfirmDialog.tsx.
 // Route /categories is added in App.tsx.
 export function CategoriesPage() {
   const { hasRole } = useAuth();
@@ -30,7 +30,7 @@ export function CategoriesPage() {
   // null = no dialog; otherwise the row and the button that was clicked (IMS-09.3)
   const [confirmTarget, setConfirmTarget] = useState<{
     category: CategoryItem;
-    action: 'deactivate' | 'delete';
+    action: 'deactivate' | 'reactivate' | 'delete';
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // success message after saving
   const [reloadKey, setReloadKey] = useState(0); // bump to reload the list after a save
@@ -193,8 +193,8 @@ export function CategoriesPage() {
                             <Pencil className="w-3 h-3" />
                             Edit
                           </button>
-                          {/* Only active rows can be deactivated; there is no Reactivate in 09.3 */}
-                          {c.isActive && (
+                          {/* Active rows get Deactivate, inactive rows get Reactivate */}
+                          {c.isActive ? (
                             <button
                               type="button"
                               onClick={() => {
@@ -206,6 +206,19 @@ export function CategoriesPage() {
                             >
                               <Ban className="w-3 h-3" />
                               Deactivate
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setNotice(null);
+                                setConfirmTarget({ category: c, action: 'reactivate' });
+                              }}
+                              aria-label={`Reactivate ${c.name}`}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 hover:text-black underline"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              Reactivate
                             </button>
                           )}
                           <button

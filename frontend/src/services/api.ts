@@ -229,29 +229,6 @@ export async function getProfileApi(): Promise<AuthUser | null> {
   }
 }
 
-export interface ProductItem {
-  id: string;
-  sku: string;
-  name: string;
-  category: string;
-  price: string;
-  stock: number;
-  minStock: number;
-  isActive?: boolean;
-}
-
-export async function fetchProducts(): Promise<ProductItem[]> {
-  try {
-    const response = await apiClient.get<{ success: boolean; data: ProductItem[] }>('/inventory');
-    if (response.data && response.data.data && response.data.data.length > 0) {
-      return response.data.data;
-    }
-  } catch {
-    // Graceful fallback for offline / mock
-  }
-  return [];
-}
-
 export interface SaleItem {
   id: string;
   saleNumber: string;
@@ -343,7 +320,7 @@ export async function updateStaff(id: number, input: UpdateStaffInput): Promise<
 export type CategoryStatusFilter = 'all' | 'active' | 'inactive';
 
 // Called by CategoriesPage whenever the filter changes; errors are NOT swallowed,
-// so the page can show an error message (unlike fetchProducts, which falls back to mock data)
+// so the page can show an error message
 export async function fetchCategories(
   status: CategoryStatusFilter = 'all',
 ): Promise<CategoryItem[]> {

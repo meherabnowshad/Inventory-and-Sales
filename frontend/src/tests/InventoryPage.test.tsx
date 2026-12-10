@@ -1,10 +1,13 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { InventoryPage } from '../pages/InventoryPage';
+import { InventoryPage, PAGE_SIZE } from '../pages/InventoryPage';
 import { getStockStatus } from '../utils/stock';
 import * as authContext from '../context/AuthContext';
 import * as api from '../services/api';
+import * as productsApi from '../services/products';
+import type { CategoryItem } from '../services/api';
+import type { ProductListItem, ProductListResponse } from '../services/products';
 
 type UserRole = 'Administrator' | 'Store Staff' | 'Sales Staff';
 
@@ -14,6 +17,77 @@ function mockAuthRole(role: UserRole) {
     hasRole: (allowedRoles: string | string[]) =>
       (Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles]).includes(role),
   } as unknown as ReturnType<typeof authContext.useAuth>);
+}
+
+function makeProduct(overrides: Partial<ProductListItem>): ProductListItem {
+  return {
+    id: 1,
+    sku: 'MS-M90',
+    name: 'Logitech M90 Mouse',
+    categoryId: 1,
+    categoryName: 'Mice',
+    purchasePrice: '400.00',
+    sellingPrice: '500.00',
+    minStock: 5,
+    stockQty: 40,
+    isActive: true,
+    lowStock: false,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    warnings: [],
+    ...overrides,
+  };
+}
+
+const PRODUCTS: ProductListItem[] = [
+  makeProduct({ id: 1 }),
+  makeProduct({
+    id: 2,
+    sku: 'CH-20W',
+    name: 'USB-C Charger 20 W',
+    categoryId: 2,
+    categoryName: 'Cables & Chargers',
+    sellingPrice: '650.00',
+    stockQty: 6,
+    minStock: 10,
+    lowStock: true,
+  }),
+  makeProduct({
+    id: 3,
+    sku: 'KB-031',
+    name: 'A4Tech keyboard',
+    categoryId: 3,
+    categoryName: 'Keyboards',
+    sellingPrice: '35.00',
+    stockQty: 0,
+    minStock: 5,
+    lowStock: true,
+  }),
+];
+
+const CATEGORIES: CategoryItem[] = [
+  {
+    id: 1,
+    name: 'Mice',
+    description: null,
+    isActive: true,
+    productCount: 1,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  },
+  {
+    id: 9,
+    name: 'Old Stock',
+    description: null,
+    isActive: false,
+    productCount: 0,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  },
+];
+
+function pageOf(items: ProductListItem[], total = items.length, page = 1): ProductListResponse {
+  return { items, page, pageSize: PAGE_SIZE, total };
 }
 
 function renderInventoryPage() {
@@ -35,46 +109,205 @@ function CurrentState() {
   return <output aria-label="router-state">{location.state === null ? 'empty' : 'set'}</output>;
 }
 
-describe('InventoryPage Component & Logic', () => {
+function lastListCall() {
+  const calls = vi.mocked(productsApi.listProducts).mock.calls;
+  return calls[calls.length - 1][0];
+}
+
+describe('InventoryPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    vi.spyOn(api, 'fetchProducts').mockResolvedValue([]);
+    vi.spyOn(productsApi, 'listProducts').mockResolvedValue(pageOf(PRODUCTS));
+    vi.spyOn(api, 'fetchCategories').mockResolvedValue(CATEGORIES);
     vi.spyOn(authContext, 'useAuth');
     mockAuthRole('Administrator');
   });
 
-  it('correctly derives stock status based on stock and minStock thresholds', () => {
-    expect(getStockStatus(0, 5)).toBe('Out of Stock');
-    expect(getStockStatus(-1, 5)).toBe('Out of Stock');
-    expect(getStockStatus(3, 5)).toBe('Low Stock');
-    expect(getStockStatus(5, 5)).toBe('Low Stock');
-    expect(getStockStatus(6, 5)).toBe('In Stock');
-    expect(getStockStatus(50, 10)).toBe('In Stock');
+  it('derives the stock status from stock and the backend lowStock flag', () => {
+    expect(getStockStatus(0, true)).toBe('Out of Stock');
+    expect(getStockStatus(0, false)).toBe('Out of Stock');
+    expect(getStockStatus(-1, false)).toBe('Out of Stock');
+    expect(getStockStatus(3, true)).toBe('Low Stock');
+    expect(getStockStatus(5, false)).toBe('In Stock');
   });
 
-  it('renders products table and filters items by search query', () => {
+  it('loads the first page of active products, 20 per page, from the backend', async () => {
     renderInventoryPage();
 
-    expect(screen.getByText(/Wireless Barcode Scanner/i)).toBeInTheDocument();
-    expect(screen.getByText(/Thermal Receipt Printer/i)).toBeInTheDocument();
-
-    const searchInput = screen.getByPlaceholderText(/search by sku/i);
-    fireEvent.change(searchInput, { target: { value: 'Thermal' } });
-
-    expect(screen.getByText(/Thermal Receipt Printer/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Wireless Barcode Scanner/i)).not.toBeInTheDocument();
+    expect(await screen.findByText('Logitech M90 Mouse')).toBeInTheDocument();
+    expect(productsApi.listProducts).toHaveBeenCalledWith({
+      q: undefined,
+      categoryId: undefined,
+      status: 'active',
+      lowStock: undefined,
+      page: 1,
+      pageSize: 20,
+    });
   });
 
-  it('displays empty state when no product matches search', () => {
+  it('shows current stock and a stock marker for every row', async () => {
     renderInventoryPage();
 
-    const searchInput = screen.getByPlaceholderText(/search by sku/i);
-    fireEvent.change(searchInput, { target: { value: 'NonExistentProduct12345' } });
+    const mouseRow = (await screen.findByText('Logitech M90 Mouse')).closest('tr')!;
+    expect(within(mouseRow).getByText('40')).toBeInTheDocument();
+    expect(within(mouseRow).getByText('In Stock')).toBeInTheDocument();
 
-    expect(screen.getByText(/No matching products found/i)).toBeInTheDocument();
+    const chargerRow = screen.getByText('USB-C Charger 20 W').closest('tr')!;
+    expect(within(chargerRow).getByText('6')).toBeInTheDocument();
+    expect(within(chargerRow).getByText('Low Stock')).toBeInTheDocument();
+
+    const keyboardRow = screen.getByText('A4Tech keyboard').closest('tr')!;
+    expect(within(keyboardRow).getByText('Out of Stock')).toBeInTheDocument();
+    expect(within(keyboardRow).getByText('Keyboards')).toBeInTheDocument();
   });
 
-  it('shows the New product button to Administrators and Store Staff', () => {
+  it('sends the search term to the backend after the user stops typing', async () => {
+    renderInventoryPage();
+    await screen.findByText('Logitech M90 Mouse');
+
+    fireEvent.change(screen.getByLabelText('Search products'), { target: { value: '  ch-20 ' } });
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ q: 'ch-20', page: 1 }));
+  });
+
+  it('filters by category, listing inactive categories too', async () => {
+    renderInventoryPage();
+    await screen.findByText('Logitech M90 Mouse');
+
+    const select = screen.getByLabelText('Category');
+    expect(
+      await within(select).findByRole('option', { name: 'Old Stock (inactive)' }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(select, { target: { value: '1' } });
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ categoryId: 1, page: 1 }));
+  });
+
+  it('filters by active state for Administrators and shows a product status column', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(
+      pageOf([makeProduct({ id: 7, name: 'Retired Mouse', isActive: false })]),
+    );
+    renderInventoryPage();
+    await screen.findByText('Retired Mouse');
+    expect(screen.getByRole('columnheader', { name: 'Product Status' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ status: 'inactive', page: 1 }));
+    expect(await screen.findByRole('columnheader', { name: 'Product Status' })).toBeInTheDocument();
+    const row = screen.getByText('Retired Mouse').closest('tr')!;
+    expect(within(row).getByText('Inactive')).toBeInTheDocument();
+  });
+
+  it('sends the low stock filter', async () => {
+    renderInventoryPage();
+    await screen.findByText('Logitech M90 Mouse');
+
+    fireEvent.click(screen.getByLabelText('Low stock only'));
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ lowStock: true, page: 1 }));
+  });
+
+  it('starts with "Low stock only" ticked when opened from the Dashboard card (?lowStock=1)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/inventory?lowStock=1']}>
+        <InventoryPage />
+      </MemoryRouter>,
+    );
+    await screen.findByText('Logitech M90 Mouse');
+
+    expect(screen.getByLabelText('Low stock only')).toBeChecked();
+    expect(lastListCall()).toMatchObject({ lowStock: true, page: 1 });
+  });
+
+  it('pages through results on the server', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS, 45));
+    renderInventoryPage();
+
+    expect(await screen.findByText('Showing 1-20 of 45')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ page: 2, pageSize: 20 }));
+    expect(await screen.findByText('Showing 21-40 of 45')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Showing 41-45 of 45')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  });
+
+  it('goes back to page 1 when a filter changes', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS, 45));
+    renderInventoryPage();
+    await screen.findByText('Showing 1-20 of 45');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ page: 2 }));
+
+    fireEvent.click(screen.getByLabelText('Low stock only'));
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ page: 1, lowStock: true }));
+  });
+
+  it('sends sort and order to the backend and resets to page 1', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS, 45));
+    renderInventoryPage();
+    await screen.findByText('Showing 1-20 of 45');
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ page: 2 }));
+
+    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'stock:asc' } });
+
+    await waitFor(() =>
+      expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'asc', page: 1 }),
+    );
+  });
+
+  it('resets sort to default when clearing filters', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
+    renderInventoryPage();
+    expect(await screen.findByText('No products yet.')).toBeInTheDocument();
+
+    const sortSelect = screen.getByLabelText('Sort by') as HTMLSelectElement;
+    fireEvent.change(sortSelect, { target: { value: 'sku:desc' } });
+    expect(
+      await screen.findByText('No products match your search or filters.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(sortSelect.value).toBe('name:asc');
+      expect(lastListCall().sort).toBeUndefined();
+      expect(lastListCall().order).toBeUndefined();
+      expect(lastListCall().page).toBe(1);
+    });
+  });
+
+  it('shows an empty state with a way to clear the filters', async () => {
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
+    renderInventoryPage();
+    expect(await screen.findByText('No products yet.')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Low stock only'));
+    expect(
+      await screen.findByText('No products match your search or filters.'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ lowStock: undefined, page: 1 }));
+  });
+
+  it('shows an error and retries when the list cannot be loaded', async () => {
+    vi.mocked(productsApi.listProducts).mockRejectedValueOnce(new Error('network'));
+    renderInventoryPage();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load products.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Logitech M90 Mouse')).toBeInTheDocument();
+  });
+
+  it('shows the New product button to Administrators and Store Staff', async () => {
     const { rerender } = renderInventoryPage();
     expect(screen.getByRole('button', { name: 'New product' })).toBeInTheDocument();
 
@@ -85,14 +318,19 @@ describe('InventoryPage Component & Logic', () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole('button', { name: 'New product' })).toBeInTheDocument();
+    await screen.findByText('Logitech M90 Mouse');
   });
 
-  it('does not show the New product button to Sales Staff', () => {
+  it('hides New product, Edit and the status filter from Sales Staff and sends no status', async () => {
     mockAuthRole('Sales Staff');
     renderInventoryPage();
+    await screen.findByText('Logitech M90 Mouse');
 
     expect(screen.queryByRole('button', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Filter by status' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Product Status' })).not.toBeInTheDocument();
+    expect(lastListCall().status).toBeUndefined();
   });
 
   it('keeps a success notice visible after clearing it from history state', async () => {
@@ -115,27 +353,18 @@ describe('InventoryPage Component & Logic', () => {
     renderWithState(null);
 
     expect(screen.queryByText(notice)).not.toBeInTheDocument();
-  });
-
-  it('does not show a success notice when history state is empty', () => {
-    render(
-      <MemoryRouter initialEntries={[{ pathname: '/inventory', state: null }]}>
-        <InventoryPage />
-      </MemoryRouter>,
-    );
-
-    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await screen.findByText('Logitech M90 Mouse');
   });
 
   it.each(['Administrator', 'Store Staff'] as const)(
     'shows product Edit actions to %s and navigates to the edit route',
-    (role) => {
+    async (role) => {
       mockAuthRole(role);
       renderInventoryPage();
+      await screen.findByText('Logitech M90 Mouse');
 
-      expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(4);
-      const editButton = screen.getByRole('button', { name: 'Edit Wireless Barcode Scanner' });
-      fireEvent.click(editButton);
+      expect(screen.getAllByRole('button', { name: /^Edit / })).toHaveLength(3);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Logitech M90 Mouse' }));
 
       expect(screen.getByText(/^\/products\/1\/edit$/)).toBeInTheDocument();
     },

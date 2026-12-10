@@ -1,14 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Post,
-  Query,
-  Req,
-} from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { AuthUserResponse } from '../auth/auth.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../auth/constants/roles';
@@ -29,13 +20,13 @@ export class UsersController {
 
   @Get(':id')
   @Roles(UserRole.Administrator)
-  findOne(@Param('id', ParseIntPipe) id: number) {
+  findOne(@Param('id', ParseIdPipe) id: number) {
     return this.usersService.findOne(id);
   }
 
   @Get(':id/audit')
   @Roles(UserRole.Administrator)
-  findAudit(@Param('id', ParseIntPipe) id: number) {
+  findAudit(@Param('id', ParseIdPipe) id: number) {
     return this.usersService.findAudit(id);
   }
 
@@ -48,7 +39,7 @@ export class UsersController {
   @Patch(':id')
   @Roles(UserRole.Administrator)
   update(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIdPipe) id: number,
     @Body() dto: UpdateUserDto,
     @Req() req: { user: AuthUserResponse },
   ) {
