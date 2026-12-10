@@ -97,6 +97,44 @@ describe('CategoryConfirmDialog (IMS-09.3)', () => {
     expect(patch).toHaveBeenCalledWith(1, false);
   });
 
+  it('Reactivate: confirming sends isActive=true and reports success', async () => {
+    const patch = vi.spyOn(api, 'setCategoryActive').mockResolvedValue();
+    const onDone = vi.fn();
+    render(
+      <CategoryConfirmDialog
+        category={{ ...keyboards, isActive: false }}
+        action="reactivate"
+        onClose={vi.fn()}
+        onDone={onDone}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Reactivate category?' })).toBeInTheDocument();
+    expect(patch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+    await waitFor(() => expect(onDone).toHaveBeenCalledWith('Category "Keyboards" reactivated.'));
+    expect(patch).toHaveBeenCalledWith(1, true);
+  });
+
+  it('Reactivate: shows an error and stays open when the request fails', async () => {
+    vi.spyOn(api, 'setCategoryActive').mockRejectedValue(httpError(500, {}));
+    const onDone = vi.fn();
+    render(
+      <CategoryConfirmDialog
+        category={{ ...keyboards, isActive: false }}
+        action="reactivate"
+        onClose={vi.fn()}
+        onDone={onDone}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reactivate the category');
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it('Deactivate: shows an error and stays open when the request fails', async () => {
     vi.spyOn(api, 'setCategoryActive').mockRejectedValue(httpError(500, { message: 'boom' }));
     const onDone = vi.fn();

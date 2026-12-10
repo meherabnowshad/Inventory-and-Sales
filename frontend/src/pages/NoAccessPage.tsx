@@ -53,10 +53,6 @@ export function NoAccessPage() {
           <span>Log Out</span>
         </button>
       </div>
-
-      <p className="mt-8 text-xs text-zinc-400">
-        Enforced by FR-AUTH-07 • Role-Based Access Control (RBAC)
-      </p>
     </div>
   );
 }

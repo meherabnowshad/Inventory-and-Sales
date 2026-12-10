@@ -113,6 +113,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Staff' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
   });
 
   it('Sales Staff menu hides Dashboard and displays Sales and Inventory (FR-AUTH-07 Gherkin)', () => {
@@ -131,6 +132,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.queryByRole('link', { name: /dashboard/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'New product' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Suppliers' })).not.toBeInTheDocument();
     // Sales staff sees Sales and Inventory
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
@@ -153,6 +155,27 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'New product' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
+  });
+
+  it('shows No Access when Sales Staff opens the suppliers URL directly (IMS-15)', () => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'sales_token');
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(SALES_USER));
+
+    render(
+      <MemoryRouter initialEntries={['/suppliers']}>
+        <AuthProvider>
+          <Routes>
+            <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
+              <Route path="/suppliers" element={<div>Supplier Management</div>} />
+            </Route>
+          </Routes>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+
+    expect(screen.queryByText('Supplier Management')).not.toBeInTheDocument();
+    expect(screen.getByText(/access denied/i)).toBeInTheDocument();
   });
 
   it('shows No Access page when a role navigates directly to a restricted URL (FR-AUTH-07)', () => {

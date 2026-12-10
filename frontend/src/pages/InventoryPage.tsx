@@ -62,7 +62,10 @@ export function InventoryPage() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [status, setStatus] = useState<ProductStatusFilter>('active');
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  // ?lowStock=1 (the Dashboard "Low Stock Alerts" card) starts with "Low stock only" ticked
+  const [lowStockOnly, setLowStockOnly] = useState(
+    () => new URLSearchParams(location.search).get('lowStock') === '1',
+  );
   const [sortBy, setSortBy] = useState<SortOptionValue>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
