@@ -4,11 +4,11 @@ import { X } from 'lucide-react';
 import { CategoryItem, deleteCategory, readApiError, setCategoryActive } from '../../services/api';
 
 // 'in-use' is the Delete dialog after the API answered 409 CATEGORY_IN_USE: only Deactivate is offered
-type DialogView = 'deactivate' | 'delete' | 'in-use';
+type DialogView = 'deactivate' | 'reactivate' | 'delete' | 'in-use';
 
 interface CategoryConfirmDialogProps {
-  category: CategoryItem; // the row whose Deactivate or Delete button was clicked
-  action: 'deactivate' | 'delete'; // which button opened the dialog
+  category: CategoryItem; // the row whose Deactivate, Reactivate or Delete button was clicked
+  action: 'deactivate' | 'reactivate' | 'delete'; // which button opened the dialog
   onClose: () => void; // user cancelled or closed it; CategoriesPage hides the dialog
   onDone: (message: string) => void; // success; CategoriesPage reloads the list and shows the message
 }
@@ -16,7 +16,7 @@ interface CategoryConfirmDialogProps {
 // "1 product" / "6 products"
 const products = (n: number) => `${n} product${n === 1 ? '' : 's'}`;
 
-// IMS-09.3: confirm dialog for Deactivate and Delete (FR-CAT-03). Opened from CategoriesPage.
+// IMS-09.3: confirm dialog for Deactivate, Reactivate and Delete (FR-CAT-03). Opened from CategoriesPage.
 export function CategoryConfirmDialog({
   category,
   action,
@@ -34,15 +34,17 @@ export function CategoryConfirmDialog({
       ? 'This category no longer exists. Close this window; the list will refresh.'
       : `Could not ${verb} the category. Please try again.`;
 
-  // Confirm in Deactivate view, and the Deactivate button of the in-use view: PATCH isActive=false
-  const handleDeactivate = async () => {
+  // Deactivate view and the Deactivate button of the in-use view: PATCH isActive=false.
+  // Reactivate view: PATCH isActive=true (the backend always allows both, FR-CAT-03)
+  const handleSetActive = async (isActive: boolean) => {
+    const verb = isActive ? 'reactivate' : 'deactivate';
     setIsBusy(true);
     setError(null);
     try {
-      await setCategoryActive(category.id, false);
-      onDone(`Category "${category.name}" deactivated.`);
+      await setCategoryActive(category.id, isActive);
+      onDone(`Category "${category.name}" ${verb}d.`);
     } catch (err) {
-      setError(failureMessage(readApiError(err).status, 'deactivate'));
+      setError(failureMessage(readApiError(err).status, verb));
     } finally {
       setIsBusy(false);
     }
@@ -71,9 +73,11 @@ export function CategoryConfirmDialog({
   const title =
     view === 'deactivate'
       ? 'Deactivate category?'
-      : view === 'delete'
-        ? 'Delete category?'
-        : 'Category is in use';
+      : view === 'reactivate'
+        ? 'Reactivate category?'
+        : view === 'delete'
+          ? 'Delete category?'
+          : 'Category is in use';
 
   // Same portal and overlay as CategoryFormModal, so the dark layer covers the sticky page header
   return createPortal(
@@ -104,6 +108,11 @@ export function CategoryConfirmDialog({
             products.
             {category.productCount > 0 &&
               ` Its ${products(category.productCount)} keep this category.`}
+          </p>
+        )}
+        {view === 'reactivate' && (
+          <p className="text-sm text-zinc-700">
+            &quot;{category.name}&quot; will be active again and can be picked for new products.
           </p>
         )}
         {view === 'delete' && (
@@ -140,10 +149,19 @@ export function CategoryConfirmDialog({
             >
               {isBusy ? 'Deleting...' : 'Delete'}
             </button>
+          ) : view === 'reactivate' ? (
+            <button
+              type="button"
+              onClick={() => handleSetActive(true)}
+              disabled={isBusy}
+              className="px-4 py-2 rounded-lg bg-zinc-900 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
+            >
+              {isBusy ? 'Reactivating...' : 'Reactivate'}
+            </button>
           ) : (
             <button
               type="button"
-              onClick={handleDeactivate}
+              onClick={() => handleSetActive(false)}
               disabled={isBusy}
               className="px-4 py-2 rounded-lg bg-zinc-900 text-sm font-semibold text-white hover:bg-black disabled:opacity-60"
             >
