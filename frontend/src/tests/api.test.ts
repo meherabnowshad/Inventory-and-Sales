@@ -9,6 +9,7 @@ import {
   triggerUnauthorized,
   logoutApi,
   loginApi,
+  fetchSales,
   refreshSessionApi,
 } from '../services/api';
 
@@ -210,5 +211,30 @@ describe('IMS-06.2: Token Storage & Authenticated API Client (FR-AUTH-03)', () =
     expect(postSpy).toHaveBeenCalledWith('/api/auth/refresh', {}, { withCredentials: true });
     expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBe('new-access-token');
     expect(localStorage.getItem('smartmart_refresh_token')).toBeNull();
+  });
+
+  it('throws "Server unavailable. Please try again." when loginApi encounters network or 5xx error', async () => {
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(new Error('Network Error'));
+    await expect(loginApi({ usernameOrEmail: 'sadia', password: 'Smart@1234' })).rejects.toThrow(
+      'Server unavailable. Please try again.',
+    );
+
+    vi.spyOn(apiClient, 'post').mockRejectedValueOnce(
+      new axios.AxiosError('Server Error', undefined, undefined, undefined, {
+        status: 503,
+        statusText: 'Service Unavailable',
+        headers: {},
+        config: { headers: new axios.AxiosHeaders() },
+        data: {},
+      }),
+    );
+    await expect(loginApi({ usernameOrEmail: 'sadia', password: 'Smart@1234' })).rejects.toThrow(
+      'Server unavailable. Please try again.',
+    );
+  });
+
+  it('throws on fetchSales failure instead of silently returning []', async () => {
+    vi.spyOn(apiClient, 'get').mockRejectedValueOnce(new Error('Network Error'));
+    await expect(fetchSales()).rejects.toThrow('Server unavailable. Please try again.');
   });
 });

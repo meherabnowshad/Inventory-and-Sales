@@ -148,41 +148,11 @@ export async function fetchHealth(): Promise<HealthResponse> {
   return response.data;
 }
 
-// Canonical Demo Accounts from SRS & Engineering Spec v0.3
-export const DEMO_USERS = [
-  {
-    id: 1,
-    name: 'Sadia Rahman',
-    username: 'sadia',
-    email: 'sadia@smartmart.local',
-    role: 'Administrator' as const,
-  },
-  {
-    id: 2,
-    name: 'Rafi Ahmed',
-    username: 'rafi',
-    email: 'rafi@smartmart.local',
-    role: 'Sales Staff' as const,
-  },
-  {
-    id: 3,
-    name: 'Mitu Akter',
-    username: 'mitu',
-    email: 'mitu@smartmart.local',
-    role: 'Store Staff' as const,
-  },
-];
-
-export const DEMO_PASSWORD = 'Smart@1234';
-
 /**
- * IMS-06.1 Login API call
- * Attempts real API call first (/auth/login). In Sprint 1 before IMS-05 is deployed,
- * gracefully handles authentication using the canonical seed data per FR-AUTH-01.
+ * IMS-05 / IMS-06 Login API call
+ * Calls POST /auth/login and throws explicit errors for auth failures or server unavailability.
  */
 export async function loginApi(credentials: LoginCredentials): Promise<AuthResponse> {
-  const normalizedInput = credentials.usernameOrEmail.trim().toLowerCase();
-
   try {
     const response = await apiClient.post<AuthResponse>('/auth/login', {
       usernameOrEmail: credentials.usernameOrEmail.trim(),
@@ -190,7 +160,6 @@ export async function loginApi(credentials: LoginCredentials): Promise<AuthRespo
     });
     return response.data;
   } catch (error: unknown) {
-    // If backend returns a deliberate 429/401/400 error response from real API, never fall back to mock
     if (axios.isAxiosError(error) && error.response) {
       if (error.response.status === 429) {
         const data = error.response.data as { detail?: string; message?: string };
@@ -209,23 +178,7 @@ export async function loginApi(credentials: LoginCredentials): Promise<AuthRespo
       }
     }
 
-    // Sprint 1 Mock/Stub fallback (IMS-06.1 & Master Test Plan Section 2/9)
-    // Validate against seed credentials
-    const matchedUser = DEMO_USERS.find(
-      (u) =>
-        u.username.toLowerCase() === normalizedInput || u.email.toLowerCase() === normalizedInput,
-    );
-
-    if (matchedUser && credentials.password === DEMO_PASSWORD) {
-      const mockToken = `sprint1_mock_jwt_${matchedUser.username}_${Date.now()}`;
-      return {
-        user: matchedUser,
-        token: mockToken,
-      };
-    }
-
-    // FR-AUTH-01: Wrong login shows one generic error that names no field
-    throw new Error('Invalid username or password');
+    throw new Error('Server unavailable. Please try again.');
   }
 }
 
@@ -289,13 +242,10 @@ export interface SaleItem {
 export async function fetchSales(): Promise<SaleItem[]> {
   try {
     const response = await apiClient.get<{ success: boolean; data: SaleItem[] }>('/sales');
-    if (response.data && response.data.data && response.data.data.length > 0) {
-      return response.data.data;
-    }
+    return response.data?.data ?? [];
   } catch {
-    // Graceful fallback for offline / mock
+    throw new Error('Server unavailable. Please try again.');
   }
-  return [];
 }
 
 // IMS-09.1: one item of GET /api/categories (FR-CAT-04); used by pages/CategoriesPage.tsx
