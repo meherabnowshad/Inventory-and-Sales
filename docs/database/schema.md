@@ -515,13 +515,14 @@ HAVING p.stock_qty <> COALESCE(SUM(m.quantity), 0);
 
 ### 4.1 What is recorded
 
-| Event                           | `entity`   | `action`                    | `before_json` / `after_json`                                                |
-| ------------------------------- | ---------- | --------------------------- | --------------------------------------------------------------------------- |
-| Staff account created           | `users`    | `CREATE`                    | NULL / new row without `password_hash`                                      |
-| Staff details or role changed   | `users`    | `UPDATE` / `ROLE_CHANGE`    | changed fields only                                                         |
-| Staff deactivated / reactivated | `users`    | `DEACTIVATE` / `REACTIVATE` | `{"is_active": …}`                                                          |
-| Product price changed           | `products` | `PRICE_CHANGE`              | `{"selling_price": "950.00"}` / `{"selling_price": "990.00"}`               |
-| Stock adjusted                  | `products` | `ADJUSTMENT`                | `{"stock_qty": 47}` / `{"stock_qty": 45, "reason": "DAMAGED", "note": "…"}` |
+| Event                                                                        | `entity`    | `action`                    | `before_json` / `after_json`                                                                                                                        |
+| ---------------------------------------------------------------------------- | ----------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Staff account created                                                        | `users`     | `CREATE`                    | NULL / new row without `password_hash`                                                                                                              |
+| Staff details or role changed                                                | `users`     | `UPDATE` / `ROLE_CHANGE`    | changed fields only                                                                                                                                 |
+| Staff deactivated / reactivated                                              | `users`     | `DEACTIVATE` / `REACTIVATE` | `{"is_active": …}`                                                                                                                                  |
+| Product price changed                                                        | `products`  | `PRICE_CHANGE`              | `{"selling_price": "950.00"}` / `{"selling_price": "990.00"}`                                                                                       |
+| Stock adjusted                                                               | `products`  | `ADJUSTMENT`                | `{"stock_qty": 47}` / `{"stock_qty": 45, "reason": "DAMAGED", "note": "…"}`                                                                         |
+| Duplicate supplier name saved after the warning (create or rename, IMS-15.1) | `suppliers` | `DUPLICATE_NAME_CONFIRMED`  | NULL on create, `{"name": "old"}` on rename / `{"name": "…", "matched_supplier_id": 18, "matched_supplier_name": "…"}` (no phone, email or address) |
 
 Password hashes and tokens are never written to the audit log (FR-AUTH-04).
 

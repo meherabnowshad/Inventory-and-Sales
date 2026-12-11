@@ -32,7 +32,12 @@ export class SuppliersController {
 
   @Patch(':id')
   @Roles(UserRole.Administrator, UserRole.StoreStaff)
-  update(@Param('id', ParseIdPipe) id: number, @Body() dto: UpdateSupplierDto) {
-    return this.suppliersService.update(id, dto);
+  update(
+    @Param('id', ParseIdPipe) id: number,
+    @Body() dto: UpdateSupplierDto,
+    @Req() req: { user: AuthUserResponse },
+  ) {
+    // the audit user is always the logged-in user from the token, never a value from the body
+    return this.suppliersService.update(id, dto, BigInt(req.user.id));
   }
 }

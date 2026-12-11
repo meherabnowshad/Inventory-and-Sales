@@ -19,18 +19,21 @@ describe('SuppliersService', () => {
   };
 
   const tx = {
+    $queryRaw: vi.fn(),
     supplier: {
+      create: vi.fn(),
       findUnique: vi.fn(),
       findFirst: vi.fn(),
       update: vi.fn(),
+    },
+    auditLog: {
+      create: vi.fn(),
     },
   };
   const prisma = {
     $transaction: vi.fn(),
     supplier: {
-      create: vi.fn(),
       findUnique: vi.fn(),
-      findFirst: vi.fn(),
       findMany: vi.fn(),
       count: vi.fn(),
     },
@@ -44,14 +47,15 @@ describe('SuppliersService', () => {
         ? (arg as (client: typeof tx) => unknown)(tx)
         : Promise.all(arg as unknown[]),
     );
-    prisma.supplier.create.mockResolvedValue(supplier);
     prisma.supplier.findUnique.mockResolvedValue(supplier);
-    prisma.supplier.findFirst.mockResolvedValue(null);
     prisma.supplier.findMany.mockResolvedValue([supplier]);
     prisma.supplier.count.mockResolvedValue(1);
     tx.supplier.findUnique.mockResolvedValue({ id: supplierId, name: supplier.name });
+    tx.$queryRaw.mockResolvedValue([{ id: supplierId }]);
+    tx.supplier.create.mockResolvedValue(supplier);
     tx.supplier.findFirst.mockResolvedValue(null);
     tx.supplier.update.mockResolvedValue(supplier);
+    tx.auditLog.create.mockResolvedValue({});
     service = new SuppliersService(prisma as never);
   });
 
@@ -61,7 +65,7 @@ describe('SuppliersService', () => {
       createdBy,
     );
 
-    expect(prisma.supplier.create).toHaveBeenCalledWith(
+    expect(tx.supplier.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           name: 'Acme Supply',
@@ -78,7 +82,7 @@ describe('SuppliersService', () => {
   });
 
   it('returns a validation error instead of a server error for database check failures', async () => {
-    prisma.supplier.create.mockRejectedValue(
+    tx.supplier.create.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('constraint failed', {
         code: 'P2004',
         clientVersion: '5',
@@ -101,12 +105,12 @@ describe('SuppliersService', () => {
     await expect(
       service.create({ name: 'Acme Supply', phone } as never, createdBy),
     ).rejects.toThrow(new BadRequestException('Phone must be 11 digits and start with 01'));
-    expect(prisma.supplier.create).not.toHaveBeenCalled();
+    expect(tx.supplier.create).not.toHaveBeenCalled();
   });
 
   it('rejects invalid update phones before writing', async () => {
     await expect(
-      service.update(Number(supplierId), { phone: '+8801712345678' } as never),
+      service.update(Number(supplierId), { phone: '+8801712345678' } as never, createdBy),
     ).rejects.toThrow(new BadRequestException('Phone must be 11 digits and start with 01'));
     expect(tx.supplier.update).not.toHaveBeenCalled();
   });
@@ -118,7 +122,7 @@ describe('SuppliersService', () => {
     await expect(
       service.create({ name: 'Acme Supply', phone: '01712345678', email } as never, createdBy),
     ).rejects.toThrow(new BadRequestException('Enter a valid email address'));
-    expect(prisma.supplier.create).not.toHaveBeenCalled();
+    expect(tx.supplier.create).not.toHaveBeenCalled();
   });
 
   it('converts an empty email to null', async () => {
@@ -126,7 +130,7 @@ describe('SuppliersService', () => {
       { name: 'Acme Supply', phone: '01712345678', email: '  ' } as never,
       createdBy,
     );
-    expect(prisma.supplier.create).toHaveBeenCalledWith(
+    expect(tx.supplier.create).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ email: null }) }),
     );
   });
@@ -139,12 +143,12 @@ describe('SuppliersService', () => {
     await expect(
       service.create({ name, phone: '01712345678' } as never, createdBy),
     ).rejects.toThrow(new BadRequestException(message));
-    expect(prisma.supplier.create).not.toHaveBeenCalled();
+    expect(tx.supplier.create).not.toHaveBeenCalled();
   });
 
   it('warns on a duplicate supplier name and does not create it', async () => {
     const existing = { id: BigInt(18), name: 'Existing Supplier', isActive: true };
-    prisma.supplier.findFirst.mockResolvedValue(existing);
+    tx.supplier.findFirst.mockResolvedValue(existing);
 
     await expect(
       service.create({ name: '  eXisting Supplier  ', phone: '01712345678' } as never, createdBy),
@@ -156,16 +160,16 @@ describe('SuppliersService', () => {
         existing: { id: 18, name: 'Existing Supplier', isActive: true },
       }),
     );
-    expect(prisma.supplier.findFirst).toHaveBeenCalledWith(
+    expect(tx.supplier.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { name: { equals: 'eXisting Supplier', mode: 'insensitive' } },
       }),
     );
-    expect(prisma.supplier.create).not.toHaveBeenCalled();
+    expect(tx.supplier.create).not.toHaveBeenCalled();
   });
 
   it('allows creating a duplicate when explicitly confirmed', async () => {
-    prisma.supplier.findFirst.mockResolvedValue({
+    tx.supplier.findFirst.mockResolvedValue({
       id: BigInt(18),
       name: 'Existing Supplier',
       isActive: true,
@@ -180,8 +184,7 @@ describe('SuppliersService', () => {
       createdBy,
     );
 
-    expect(prisma.supplier.findFirst).not.toHaveBeenCalled();
-    expect(prisma.supplier.create).toHaveBeenCalledWith(
+    expect(tx.supplier.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.not.objectContaining({ confirmDuplicate: true }),
       }),
@@ -193,7 +196,7 @@ describe('SuppliersService', () => {
     tx.supplier.findFirst.mockResolvedValue(existing);
 
     await expect(
-      service.update(Number(supplierId), { name: 'Another Supplier' } as never),
+      service.update(Number(supplierId), { name: 'Another Supplier' } as never, createdBy),
     ).rejects.toThrow(
       new ConflictException({
         code: 'SUPPLIER_NAME_EXISTS',
@@ -222,7 +225,7 @@ describe('SuppliersService', () => {
     tx.supplier.findFirst.mockResolvedValue(matches[1]);
 
     await expect(
-      service.update(Number(supplierId), { name: 'Another Supplier' } as never),
+      service.update(Number(supplierId), { name: 'Another Supplier' } as never, createdBy),
     ).rejects.toThrow(
       new ConflictException({
         code: 'SUPPLIER_NAME_EXISTS',
@@ -237,7 +240,7 @@ describe('SuppliersService', () => {
   });
 
   it('does not check for a duplicate when keeping the current name', async () => {
-    await service.update(Number(supplierId), { name: supplier.name } as never);
+    await service.update(Number(supplierId), { name: supplier.name } as never, createdBy);
 
     expect(tx.supplier.findFirst).not.toHaveBeenCalled();
     expect(tx.supplier.update).toHaveBeenCalled();
@@ -250,10 +253,14 @@ describe('SuppliersService', () => {
       isActive: true,
     });
 
-    await service.update(Number(supplierId), {
-      name: 'Another Supplier',
-      confirmDuplicate: true,
-    } as never);
+    await service.update(
+      Number(supplierId),
+      {
+        name: 'Another Supplier',
+        confirmDuplicate: true,
+      } as never,
+      createdBy,
+    );
 
     expect(tx.supplier.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -264,7 +271,7 @@ describe('SuppliersService', () => {
 
   it('warns when the matching supplier is inactive', async () => {
     const inactive = { id: BigInt(18), name: 'Inactive Supplier', isActive: false };
-    prisma.supplier.findFirst.mockResolvedValue(inactive);
+    tx.supplier.findFirst.mockResolvedValue(inactive);
 
     await expect(
       service.create({ name: 'Inactive Supplier', phone: '01712345678' } as never, createdBy),
@@ -404,9 +411,13 @@ describe('SuppliersService', () => {
   });
 
   it('updates supplier fields transactionally', async () => {
-    const result = await service.update(Number(supplierId), {
-      name: 'Updated Supply',
-    } as never);
+    const result = await service.update(
+      Number(supplierId),
+      {
+        name: 'Updated Supply',
+      } as never,
+      createdBy,
+    );
 
     expect(prisma.$transaction).toHaveBeenCalled();
     expect(tx.supplier.update).toHaveBeenCalledWith(
@@ -423,7 +434,7 @@ describe('SuppliersService', () => {
     ['reactivate', true],
   ] as const)('%s supplier', async (_action, next) => {
     tx.supplier.update.mockResolvedValue({ ...supplier, isActive: next });
-    const result = await service.update(Number(supplierId), { isActive: next } as never);
+    const result = await service.update(Number(supplierId), { isActive: next } as never, createdBy);
 
     expect(result.isActive).toBe(next);
     expect(tx.supplier.update).toHaveBeenCalledWith(
@@ -432,9 +443,154 @@ describe('SuppliersService', () => {
   });
 
   it('rejects an update with no fields', async () => {
-    await expect(service.update(Number(supplierId), {} as never)).rejects.toBeInstanceOf(
+    await expect(service.update(Number(supplierId), {} as never, createdBy)).rejects.toBeInstanceOf(
       BadRequestException,
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // FR-AUD-01 (IMS-15.1): saving a duplicate supplier name after the warning is audited
+  describe('duplicate-name confirmation audit', () => {
+    const matched = { id: BigInt(18), name: 'Acme Supply', isActive: false };
+
+    it('writes one audit row in the same transaction when a confirmed create matches a duplicate', async () => {
+      tx.supplier.findFirst.mockResolvedValue(matched);
+
+      await service.create(
+        {
+          name: ' acme supply ',
+          phone: '01712345678',
+          email: 'alex@example.local',
+          confirmDuplicate: true,
+        } as never,
+        createdBy,
+      );
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+      expect(tx.auditLog.create).toHaveBeenCalledWith({
+        data: {
+          entity: 'suppliers',
+          entityId: supplierId,
+          action: 'DUPLICATE_NAME_CONFIRMED',
+          userId: createdBy,
+          beforeJson: Prisma.DbNull,
+          afterJson: {
+            name: 'acme supply',
+            matched_supplier_id: 18,
+            matched_supplier_name: 'Acme Supply',
+          },
+        },
+      });
+    });
+
+    it('never puts phone, email or address into the audit row', async () => {
+      tx.supplier.findFirst.mockResolvedValue(matched);
+      await service.create(
+        {
+          name: 'Acme Supply',
+          phone: '01712345678',
+          email: 'alex@example.local',
+          address: 'Dhaka',
+          confirmDuplicate: true,
+        } as never,
+        createdBy,
+      );
+
+      const row = JSON.stringify(tx.auditLog.create.mock.calls[0][0].data.afterJson);
+      expect(row).not.toContain('01712345678');
+      expect(row).not.toContain('alex@example.local');
+      expect(row).not.toContain('Dhaka');
+    });
+
+    it('writes no row when confirmDuplicate is sent but no duplicate exists', async () => {
+      await service.create(
+        { name: 'Unique Supply', phone: '01712345678', confirmDuplicate: true } as never,
+        createdBy,
+      );
+      expect(tx.supplier.create).toHaveBeenCalled();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('writes no row for a normal create, or for a refused (409) duplicate', async () => {
+      await service.create({ name: 'Unique Supply', phone: '01712345678' } as never, createdBy);
+
+      tx.supplier.findFirst.mockResolvedValue(matched);
+      await expect(
+        service.create({ name: 'Acme Supply', phone: '01712345678' } as never, createdBy),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('fails the create when the audit insert fails (no silent success)', async () => {
+      tx.supplier.findFirst.mockResolvedValue(matched);
+      tx.auditLog.create.mockRejectedValue(new Error('audit insert failed'));
+
+      await expect(
+        service.create(
+          { name: 'Acme Supply', phone: '01712345678', confirmDuplicate: true } as never,
+          createdBy,
+        ),
+      ).rejects.toThrow('audit insert failed');
+    });
+
+    it('writes a row with the previous name when a confirmed rename matches another supplier', async () => {
+      const updatedBy = BigInt(9);
+      tx.supplier.findUnique.mockResolvedValue({ id: supplierId, name: 'Old Name' });
+      tx.supplier.findFirst.mockResolvedValue(matched);
+      tx.supplier.update.mockResolvedValue({ ...supplier, name: 'ACME SUPPLY' });
+
+      await service.update(
+        Number(supplierId),
+        { name: 'ACME SUPPLY', confirmDuplicate: true } as never,
+        updatedBy,
+      );
+
+      expect(tx.$queryRaw).toHaveBeenCalledTimes(1); // row lock before reading the old name
+      expect(tx.auditLog.create).toHaveBeenCalledWith({
+        data: {
+          entity: 'suppliers',
+          entityId: supplierId,
+          action: 'DUPLICATE_NAME_CONFIRMED',
+          userId: updatedBy,
+          beforeJson: { name: 'Old Name' },
+          afterJson: {
+            name: 'ACME SUPPLY',
+            matched_supplier_id: 18,
+            matched_supplier_name: 'Acme Supply',
+          },
+        },
+      });
+    });
+
+    it('writes no row for a rename without a duplicate, an unchanged name, or other field edits', async () => {
+      await service.update(
+        Number(supplierId),
+        { name: 'Brand New Name', confirmDuplicate: true } as never,
+        createdBy,
+      );
+      await service.update(
+        Number(supplierId),
+        { name: supplier.name, confirmDuplicate: true } as never,
+        createdBy,
+      );
+      await service.update(
+        Number(supplierId),
+        { phone: '01811111111', email: 'new@example.local', isActive: false } as never,
+        createdBy,
+      );
+
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
+    });
+
+    it('writes no row and does not update when a rename duplicate is not confirmed', async () => {
+      tx.supplier.findFirst.mockResolvedValue(matched);
+      await expect(
+        service.update(Number(supplierId), { name: 'Acme Supply 2' } as never, createdBy),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(tx.supplier.update).not.toHaveBeenCalled();
+      expect(tx.auditLog.create).not.toHaveBeenCalled();
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isEmail } from 'class-validator';
+import { writeAudit } from '../audit/write-audit';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { ListSuppliersQueryDto } from './dto/list-suppliers-query.dto';
@@ -23,6 +24,8 @@ const SUPPLIER_SELECT = {
   createdAt: true,
   updatedAt: true,
 } as Prisma.SupplierSelect;
+
+type DuplicateMatch = { id: bigint; name: string; isActive: boolean };
 
 @Injectable()
 export class SuppliersService {
@@ -64,17 +67,51 @@ export class SuppliersService {
     return trimmed;
   }
 
-  private async findDuplicate(name: string) {
-    return this.prisma.supplier.findFirst({
+  // Case-insensitive name match; the lowest id wins when several suppliers match.
+  // excludeId leaves out the supplier being renamed
+  private findDuplicate(
+    tx: Prisma.TransactionClient,
+    name: string,
+    excludeId?: bigint,
+  ): Promise<DuplicateMatch | null> {
+    return tx.supplier.findFirst({
       where: {
         name: { equals: name, mode: 'insensitive' },
+        ...(excludeId === undefined ? {} : { id: { not: excludeId } }),
       },
       select: { id: true, name: true, isActive: true },
       orderBy: { id: 'asc' },
     });
   }
 
-  private duplicateName(existing: { id: bigint; name: string; isActive: boolean }) {
+  // FR-AUD-01 (IMS-15.1): the user saw the duplicate-name warning and chose to save anyway.
+  // Only names and ids go into the row, never phone, email or address. userId comes from the
+  // login token (controller), never from the request body
+  private auditDuplicateConfirmed(
+    tx: Prisma.TransactionClient,
+    entry: {
+      supplierId: bigint;
+      userId: bigint;
+      previousName: string | null;
+      name: string;
+      matched: DuplicateMatch;
+    },
+  ) {
+    return writeAudit(tx, {
+      entity: 'suppliers',
+      entityId: entry.supplierId,
+      action: 'DUPLICATE_NAME_CONFIRMED',
+      userId: entry.userId,
+      before: entry.previousName === null ? null : { name: entry.previousName },
+      after: {
+        name: entry.name,
+        matched_supplier_id: Number(entry.matched.id),
+        matched_supplier_name: entry.matched.name,
+      },
+    });
+  }
+
+  private duplicateName(existing: DuplicateMatch) {
     return new ConflictException({
       code: 'SUPPLIER_NAME_EXISTS',
       message:
@@ -99,27 +136,40 @@ export class SuppliersService {
     const phone = this.validatePhone(dto.phone);
     const email = this.validateEmail(dto.email);
 
-    if (dto.confirmDuplicate !== true) {
-      const existing = await this.findDuplicate(name);
-      if (existing) {
-        throw this.duplicateName(existing);
-      }
-    }
-
     try {
-      const supplier = await this.prisma.supplier.create({
-        data: {
-          name,
-          contactPerson: dto.contactPerson ?? null,
-          phone,
-          email,
-          address: dto.address ?? null,
-          isActive: true,
-          createdBy,
-        },
-        select: SUPPLIER_SELECT,
+      // One transaction: if the audit insert fails, the new supplier is rolled back too
+      return await this.prisma.$transaction(async (tx) => {
+        // Always looked up, also when confirmDuplicate is sent: the audit row is written only
+        // when a duplicate really exists, not just because the flag was sent
+        const existing = await this.findDuplicate(tx, name);
+        if (existing && dto.confirmDuplicate !== true) {
+          throw this.duplicateName(existing);
+        }
+
+        const supplier = await tx.supplier.create({
+          data: {
+            name,
+            contactPerson: dto.contactPerson ?? null,
+            phone,
+            email,
+            address: dto.address ?? null,
+            isActive: true,
+            createdBy,
+          },
+          select: SUPPLIER_SELECT,
+        });
+
+        if (existing) {
+          await this.auditDuplicateConfirmed(tx, {
+            supplierId: supplier.id,
+            userId: createdBy,
+            previousName: null,
+            name,
+            matched: existing,
+          });
+        }
+        return mapSupplierToResponse(supplier);
       });
-      return mapSupplierToResponse(supplier);
     } catch (e) {
       this.rethrowConstraint(e);
     }
@@ -180,7 +230,7 @@ export class SuppliersService {
     return mapSupplierToResponse(supplier);
   }
 
-  async update(id: number, dto: UpdateSupplierDto) {
+  async update(id: number, dto: UpdateSupplierDto, updatedBy: bigint) {
     const { confirmDuplicate, ...fields } = dto;
     if (Object.keys(fields).length === 0) {
       throw new BadRequestException('At least one field must be provided');
@@ -192,6 +242,9 @@ export class SuppliersService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Row lock until commit: two renames at the same moment run one after the other, so the
+        // audit "before" is always the real previous name (same pattern as products, IMS-10.1)
+        await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${BigInt(id)} FOR UPDATE`;
         const supplier = await tx.supplier.findUnique({
           where: { id: BigInt(id) },
           select: { id: true, name: true },
@@ -200,18 +253,10 @@ export class SuppliersService {
           throw new NotFoundException(`Supplier ${id} not found`);
         }
 
-        if (name !== undefined && name !== supplier.name && confirmDuplicate !== true) {
-          const existing = await tx.supplier.findFirst({
-            where: {
-              name: { equals: name, mode: 'insensitive' },
-              id: { not: supplier.id },
-            },
-            select: { id: true, name: true, isActive: true },
-            orderBy: { id: 'asc' },
-          });
-          if (existing) {
-            throw this.duplicateName(existing);
-          }
+        const renamed = name !== undefined && name !== supplier.name;
+        const existing = renamed ? await this.findDuplicate(tx, name, supplier.id) : null;
+        if (existing && confirmDuplicate !== true) {
+          throw this.duplicateName(existing);
         }
 
         const updated = await tx.supplier.update({
@@ -226,6 +271,16 @@ export class SuppliersService {
           },
           select: SUPPLIER_SELECT,
         });
+
+        if (existing) {
+          await this.auditDuplicateConfirmed(tx, {
+            supplierId: supplier.id,
+            userId: updatedBy,
+            previousName: supplier.name,
+            name: updated.name,
+            matched: existing,
+          });
+        }
         return mapSupplierToResponse(updated);
       });
     } catch (e) {
