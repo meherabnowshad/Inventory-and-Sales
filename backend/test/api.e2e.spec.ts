@@ -128,7 +128,8 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
         [role, 'health', 200],
         [role, 'auth/me', 200],
         [role, 'categories', 200],
-        [role, 'inventory', 200],
+        // SEC10-1: purchase prices and inactive products, not for Sales Staff
+        [role, 'inventory', role === UserRole.SalesStaff ? 403 : 200],
         [role, 'sales', role === UserRole.StoreStaff ? 403 : 200],
       ]),
     )('%s can access /api/%s with status %i', async (role, endpoint, expectedStatus) => {
@@ -1251,6 +1252,36 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(Array.isArray(res.body.data)).toBe(true);
+      expect(res.body.data.length).toBeGreaterThanOrEqual(1);
+    });
+
+    // A fresh login: earlier tests in this file revoke the shared role tokens
+    const freshToken = async (username: string) => {
+      const login = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ usernameOrEmail: username, password: 'Smart@1234' });
+      expect(login.status).toBe(200);
+      return login.body.accessToken as string;
+    };
+
+    // SEC10-1 (NFR-SEC-01, BA decision on IMS-12): Sales Staff must not read purchase prices or
+    // inactive products through this older route
+    it('refuses Sales Staff with 403 and sends no product data', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/inventory')
+        .set('Authorization', `Bearer ${await freshToken('rafi')}`);
+
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toContain('purchasePrice');
+      expect(res.body.data).toBeUndefined();
+    });
+
+    it('still answers Store Staff with the product list', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/inventory')
+        .set('Authorization', `Bearer ${await freshToken('mitu')}`);
+
+      expect(res.status).toBe(200);
       expect(res.body.data.length).toBeGreaterThanOrEqual(1);
     });
   });

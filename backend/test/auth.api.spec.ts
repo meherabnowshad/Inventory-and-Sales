@@ -22,6 +22,9 @@ const PREFIX = 'qa_auth_';
 const RUN = Date.now().toString(36);
 const GENERIC_ERROR = 'Invalid username or password';
 const PROTECTED_ROUTES = ['/api/auth/me', '/api/categories', '/api/inventory', '/api/sales'];
+// The test user is Sales Staff, who gets 403 on /api/inventory (SEC10-1), so tests that expect
+// 200 use only the routes every role may read
+const ALL_ROLE_ROUTES = PROTECTED_ROUTES.filter((route) => route !== '/api/inventory');
 
 interface AuthBody {
   user: { id: number; name: string; username: string; email: string; role: string };
@@ -417,7 +420,7 @@ describe('Auth API (IMS-05.6 | FR-AUTH-01 to 05, NFR-SEC-01)', () => {
         .set('Authorization', `Bearer ${sessionA.accessToken}`);
       expect(out.status).toBe(200);
 
-      for (const route of PROTECTED_ROUTES) {
+      for (const route of ALL_ROLE_ROUTES) {
         const res = await http().get(route).set('Authorization', `Bearer ${sessionB.accessToken}`);
         expect(res.status).toBe(200);
       }
@@ -584,10 +587,15 @@ describe('Auth API (IMS-05.6 | FR-AUTH-01 to 05, NFR-SEC-01)', () => {
     it('TC-API-069: every protected route accepts a valid access token', async () => {
       const session = await loginAs('main');
 
-      for (const route of PROTECTED_ROUTES) {
+      for (const route of ALL_ROLE_ROUTES) {
         const res = await http().get(route).set('Authorization', `Bearer ${session.accessToken}`);
         expect(res.status).toBe(200);
       }
+      // the token is accepted there too (no 401); the Sales Staff role is refused (SEC10-1)
+      const inventory = await http()
+        .get('/api/inventory')
+        .set('Authorization', `Bearer ${session.accessToken}`);
+      expect(inventory.status).toBe(403);
     });
 
     it('TC-API-062: a token with an edited payload is rejected', async () => {

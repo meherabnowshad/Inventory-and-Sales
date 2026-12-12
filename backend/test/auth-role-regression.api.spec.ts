@@ -251,8 +251,9 @@ describe('Auth & Role-Based API Regression (IMS-53 | FR-USR-04, NFR-SEC-01)', ()
       [UserRole.SalesStaff, 'get', '/api/auth/me', 200, () => '/api/auth/me'],
       [UserRole.StoreStaff, 'get', '/api/auth/me', 200, () => '/api/auth/me'],
 
+      // SEC10-1: holds purchase prices and inactive products, so Sales Staff gets 403
       [UserRole.Administrator, 'get', '/api/inventory', 200, () => '/api/inventory'],
-      [UserRole.SalesStaff, 'get', '/api/inventory', 200, () => '/api/inventory'],
+      [UserRole.SalesStaff, 'get', '/api/inventory', 403, () => '/api/inventory'],
       [UserRole.StoreStaff, 'get', '/api/inventory', 200, () => '/api/inventory'],
 
       [UserRole.Administrator, 'get', '/api/categories', 200, () => '/api/categories'],
