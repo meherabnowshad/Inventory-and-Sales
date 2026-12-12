@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Ban, Loader2, Pencil, Plus, Users } from 'lucide-react';
+import { AlertTriangle, Ban, Loader2, Pencil, Plus, RotateCcw, Search, Users } from 'lucide-react';
+import { SuccessNotice } from '../components/common/SuccessNotice';
+import { useNotice } from '../hooks/useNotice';
 import { StaffConfirmDialog } from '../components/staff/StaffConfirmDialog';
 import { StaffFormModal } from '../components/staff/StaffFormModal';
 import { useAuth } from '../context/AuthContext';
@@ -28,7 +30,7 @@ export function StaffPage() {
   const [error, setError] = useState<string | null>(null);
   const [formTarget, setFormTarget] = useState<StaffUser | 'new' | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<StaffUser | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { notice, showNotice, clearNotice } = useNotice();
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -67,17 +69,23 @@ export function StaffPage() {
     };
   }, [debouncedSearch, role, status, page, reloadKey]);
 
-  const handleSaved = useCallback((message: string) => {
-    setFormTarget(null);
-    setNotice(message);
-    setReloadKey((key) => key + 1);
-  }, []);
+  const handleSaved = useCallback(
+    (message: string) => {
+      setFormTarget(null);
+      showNotice(message);
+      setReloadKey((key) => key + 1);
+    },
+    [showNotice],
+  );
 
-  const handleConfirmed = useCallback((message: string) => {
-    setConfirmTarget(null);
-    setNotice(message);
-    setReloadKey((key) => key + 1);
-  }, []);
+  const handleConfirmed = useCallback(
+    (message: string) => {
+      setConfirmTarget(null);
+      showNotice(message);
+      setReloadKey((key) => key + 1);
+    },
+    [showNotice],
+  );
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const firstItem = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
@@ -93,7 +101,7 @@ export function StaffPage() {
         <button
           type="button"
           onClick={() => {
-            setNotice(null);
+            clearNotice();
             setFormTarget('new');
           }}
           className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-900 hover:bg-black text-white rounded-lg text-sm font-semibold shadow-sm"
@@ -103,73 +111,78 @@ export function StaffPage() {
         </button>
       </div>
 
-      {notice && (
-        <div
-          role="status"
-          className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
-        >
-          {notice}
-        </div>
-      )}
+      <SuccessNotice message={notice} onDismiss={clearNotice} />
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="space-y-1">
-          <label htmlFor="staff-search" className="text-sm font-semibold text-zinc-800">
-            Search staff
-          </label>
-          <input
-            id="staff-search"
-            type="search"
-            placeholder="Search name, username, or email"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="w-full sm:w-80 rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-          />
+      {/* Filter bar: one row, same height everywhere; labels stay for screen readers only */}
+      <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0 basis-full sm:basis-auto">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+            <label htmlFor="staff-search" className="sr-only">
+              Search staff
+            </label>
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="staff-search"
+              type="search"
+              placeholder="Search name, username, or email"
+              value={search}
+              onChange={(event) => {
+                clearNotice();
+                setSearch(event.target.value);
+              }}
+              className="w-full pl-9 pr-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+            />
+          </div>
+          <div className="w-full sm:w-48">
+            <label htmlFor="staff-role-filter" className="sr-only">
+              Filter by role
+            </label>
+            <select
+              id="staff-role-filter"
+              value={role}
+              onChange={(event) => {
+                clearNotice();
+                setRole(event.target.value as UserRole | '');
+                setPage(1);
+              }}
+              className="w-full px-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+            >
+              <option value="">All roles</option>
+              {ROLES.map((staffRole) => (
+                <option key={staffRole} value={staffRole}>
+                  {staffRole}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div className="space-y-1">
-          <label htmlFor="staff-role-filter" className="text-sm font-semibold text-zinc-800">
-            Filter by role
-          </label>
-          <select
-            id="staff-role-filter"
-            value={role}
-            onChange={(event) => {
-              setRole(event.target.value as UserRole | '');
-              setPage(1);
-            }}
-            className="w-full sm:w-56 rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
+          <div
+            role="group"
+            aria-label="Filter by status"
+            className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white p-0.5"
           >
-            <option value="">All roles</option>
-            {ROLES.map((staffRole) => (
-              <option key={staffRole} value={staffRole}>
-                {staffRole}
-              </option>
+            {FILTERS.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={status === filter.value}
+                onClick={() => {
+                  clearNotice();
+                  setStatus(filter.value);
+                  setPage(1);
+                }}
+                className={`h-full px-3 rounded-md text-sm font-semibold transition-colors ${
+                  status === filter.value
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                {filter.label}
+              </button>
             ))}
-          </select>
+          </div>
         </div>
-      </div>
-
-      <div
-        role="group"
-        aria-label="Filter by status"
-        className="inline-flex rounded-lg border border-zinc-300 bg-white p-1 shadow-sm"
-      >
-        {FILTERS.map((filter) => (
-          <button
-            key={filter.value}
-            type="button"
-            aria-pressed={status === filter.value}
-            onClick={() => {
-              setStatus(filter.value);
-              setPage(1);
-            }}
-            className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${
-              status === filter.value ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'
-            }`}
-          >
-            {filter.label}
-          </button>
-        ))}
       </div>
 
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm overflow-hidden">
@@ -222,15 +235,15 @@ export function StaffPage() {
                         </span>
                       </td>
                       <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-4">
+                        <div className="inline-flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => {
-                              setNotice(null);
+                              clearNotice();
                               setFormTarget(member);
                             }}
                             aria-label={`Edit ${member.name}`}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 hover:text-black underline"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
                           >
                             <Pencil className="w-3 h-3" />
                             Edit
@@ -238,7 +251,7 @@ export function StaffPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setNotice(null);
+                              clearNotice();
                               setConfirmTarget(member);
                             }}
                             aria-label={`${
@@ -246,14 +259,16 @@ export function StaffPage() {
                             } ${member.name}`}
                             title={isOwnAccount && member.isActive ? OWN_ACCOUNT_ERROR : undefined}
                             disabled={isOwnAccount && member.isActive}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 hover:text-black underline disabled:cursor-not-allowed disabled:opacity-50"
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
+                              member.isActive
+                                ? 'border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100'
+                                : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
+                            }`}
                           >
                             {member.isActive ? (
                               <Ban className="w-3 h-3" />
                             ) : (
-                              <span className="w-3 h-3" aria-hidden="true">
-                                +
-                              </span>
+                              <RotateCcw className="w-3 h-3" />
                             )}
                             {member.isActive ? 'Deactivate' : 'Reactivate'}
                           </button>

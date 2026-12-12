@@ -1,15 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Ban,
+  ChevronsUpDown,
   Loader2,
   PackageCheck,
   PackageSearch,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
 } from 'lucide-react';
+import { ProductStatusDialog } from '../components/products/ProductStatusDialog';
+import { SuccessNotice } from '../components/common/SuccessNotice';
+import { useNotice } from '../hooks/useNotice';
 import { getStockStatus } from '../utils/stock';
 import { fetchCategories } from '../services/api';
 import type { CategoryItem } from '../services/api';
@@ -33,16 +41,44 @@ const STATUS_FILTERS: { value: ProductStatusFilter; label: string }[] = [
 
 type SortOptionValue = `${ProductSortField}:${ProductSortOrder}`;
 
-const DEFAULT_SORT: SortOptionValue = 'name:asc';
+// null = no column chosen: the backend's default order (Product Name A–Z), every header shows ⇅
+type SortState = SortOptionValue | null;
 
-const SORT_OPTIONS: { value: SortOptionValue; label: string }[] = [
-  { value: 'name:asc', label: 'Name (A–Z)' },
-  { value: 'name:desc', label: 'Name (Z–A)' },
-  { value: 'sku:asc', label: 'SKU (A–Z)' },
-  { value: 'sku:desc', label: 'SKU (Z–A)' },
-  { value: 'stock:asc', label: 'Stock (Low–High)' },
-  { value: 'stock:desc', label: 'Stock (High–Low)' },
-];
+interface SortHeaderProps {
+  field: ProductSortField;
+  label: string;
+  sortBy: SortState;
+  onSort: (field: ProductSortField) => void;
+  className?: string;
+}
+
+// A sortable column header (SKU, Product Name, Stock). Clicks on the same column go
+// ascending -> descending -> default order. aria-sort tells screen readers the current order
+function SortHeader({ field, label, sortBy, onSort, className = '' }: SortHeaderProps) {
+  const [activeField, activeOrder] = sortBy ? sortBy.split(':') : [null, null];
+  const isActive = activeField === field;
+  const Icon = !isActive ? ChevronsUpDown : activeOrder === 'asc' ? ArrowUp : ArrowDown;
+  return (
+    <th
+      className={`py-3 px-3 ${className}`}
+      aria-sort={isActive ? (activeOrder === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        className={`inline-flex items-center gap-1 uppercase font-semibold rounded hover:text-zinc-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-zinc-800 ${
+          isActive ? 'text-zinc-900' : 'text-zinc-700'
+        }`}
+      >
+        {label}
+        <Icon
+          className={`w-3.5 h-3.5 ${isActive ? 'text-zinc-900' : 'text-zinc-400'}`}
+          aria-hidden="true"
+        />
+      </button>
+    </th>
+  );
+}
 
 export function InventoryPage() {
   const { hasRole } = useAuth();
@@ -55,6 +91,8 @@ export function InventoryPage() {
     notice: typeof location.state?.notice === 'string' ? location.state.notice : null,
     path: `${location.pathname}${location.search}`,
   }));
+  // The message from New / Edit product hides itself after a few seconds (hooks/useNotice.ts)
+  const { notice, showNotice, clearNotice } = useNotice(noticeState.notice);
 
   const [products, setProducts] = useState<ProductListItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
@@ -66,12 +104,14 @@ export function InventoryPage() {
   const [lowStockOnly, setLowStockOnly] = useState(
     () => new URLSearchParams(location.search).get('lowStock') === '1',
   );
-  const [sortBy, setSortBy] = useState<SortOptionValue>(DEFAULT_SORT);
+  const [sortBy, setSortBy] = useState<SortState>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // the product whose Deactivate / Reactivate dialog is open (FR-PRD-05)
+  const [statusTarget, setStatusTarget] = useState<ProductListItem | null>(null);
 
   useEffect(() => {
     if (noticeState.notice) {
@@ -111,18 +151,27 @@ export function InventoryPage() {
     let active = true;
     setIsLoading(true);
     setError(null);
-    const [sortField, sortOrder] = sortBy.split(':') as [ProductSortField, ProductSortOrder];
+    const [sortField, sortOrder] = (sortBy?.split(':') ?? []) as [
+      ProductSortField?,
+      ProductSortOrder?,
+    ];
     listProducts({
       q: debouncedSearch || undefined,
       categoryId: categoryId ? Number(categoryId) : undefined,
       status: canManageProducts ? status : undefined,
       lowStock: lowStockOnly || undefined,
-      ...(sortBy !== DEFAULT_SORT ? { sort: sortField, order: sortOrder } : {}),
+      ...(sortField && sortOrder ? { sort: sortField, order: sortOrder } : {}),
       page,
       pageSize: PAGE_SIZE,
     })
       .then((response) => {
         if (!active) return;
+        // This page became empty (e.g. its last product was deactivated while "Active" is on)
+        // but others still match: go to the new last page instead of showing "no products"
+        if (response.items.length === 0 && response.total > 0 && page > 1) {
+          setPage(Math.ceil(response.total / PAGE_SIZE));
+          return;
+        }
         setProducts(response.items);
         setTotal(response.total);
       })
@@ -146,12 +195,29 @@ export function InventoryPage() {
     reloadKey,
   ]);
 
+  const handleStatusChanged = useCallback(
+    (message: string) => {
+      setStatusTarget(null);
+      showNotice(message);
+      setReloadKey((key) => key + 1);
+    },
+    [showNotice],
+  );
+
   const hasFilters =
-    debouncedSearch !== '' ||
-    categoryId !== '' ||
-    lowStockOnly ||
-    status !== 'active' ||
-    sortBy !== DEFAULT_SORT;
+    debouncedSearch !== '' || categoryId !== '' || lowStockOnly || status !== 'active';
+
+  // Click on a sortable column header, 3 steps on the same column: ascending -> descending ->
+  // back to the default order. Another column always starts at ascending
+  const handleSort = (field: ProductSortField) => {
+    clearNotice();
+    setSortBy((current) => {
+      if (current === `${field}:asc`) return `${field}:desc`;
+      if (current === `${field}:desc`) return null;
+      return `${field}:asc`;
+    });
+    setPage(1);
+  };
 
   const clearFilters = () => {
     setSearch('');
@@ -159,7 +225,7 @@ export function InventoryPage() {
     setCategoryId('');
     setStatus('active');
     setLowStockOnly(false);
-    setSortBy(DEFAULT_SORT);
+    setSortBy(null);
     setPage(1);
   };
 
@@ -191,85 +257,71 @@ export function InventoryPage() {
         )}
       </div>
 
-      {noticeState.notice && (
-        <div
-          role="status"
-          className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
-        >
-          {noticeState.notice}
-        </div>
-      )}
+      <SuccessNotice message={notice} onDismiss={clearNotice} />
 
-      {/* Search and Filters */}
-      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col lg:flex-row lg:items-end gap-4">
-        <div className="space-y-1 w-full lg:flex-1 lg:min-w-[180px]">
-          <label htmlFor="product-search" className="text-sm font-semibold text-zinc-800">
-            Search products
-          </label>
-          <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* Filter bar: one row, same height everywhere; labels stay for screen readers only */}
+      <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0 basis-full sm:basis-auto">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+            <label htmlFor="product-search" className="sr-only">
+              Search products
+            </label>
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="product-search"
               type="search"
               placeholder="Search by name or SKU"
               value={search}
               maxLength={120}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 focus:border-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
+              onChange={(event) => {
+                clearNotice();
+                setSearch(event.target.value);
+              }}
+              className="w-full pl-9 pr-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
             />
           </div>
+          <div className="w-full sm:w-48">
+            <label htmlFor="product-category-filter" className="sr-only">
+              Category
+            </label>
+            <select
+              id="product-category-filter"
+              value={categoryId}
+              onChange={(event) => {
+                clearNotice();
+                setCategoryId(event.target.value);
+                setPage(1);
+              }}
+              className="w-full px-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+            >
+              <option value="">All categories</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.isActive ? category.name : `${category.name} (inactive)`}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-
-        <div className="space-y-1 w-full lg:w-48 shrink-0">
-          <label htmlFor="product-category-filter" className="text-sm font-semibold text-zinc-800">
-            Category
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
+          <label className="inline-flex h-9 items-center gap-2 text-sm font-semibold text-zinc-800 whitespace-nowrap">
+            <input
+              type="checkbox"
+              checked={lowStockOnly}
+              onChange={(event) => {
+                clearNotice();
+                setLowStockOnly(event.target.checked);
+                setPage(1);
+              }}
+              className="h-4 w-4 rounded border-zinc-300"
+            />
+            Low stock only
           </label>
-          <select
-            id="product-category-filter"
-            value={categoryId}
-            onChange={(event) => {
-              setCategoryId(event.target.value);
-              setPage(1);
-            }}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-          >
-            <option value="">All categories</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.isActive ? category.name : `${category.name} (inactive)`}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="space-y-1 w-full lg:w-44 shrink-0">
-          <label htmlFor="product-sort" className="block text-sm font-semibold text-zinc-800">
-            Sort by
-          </label>
-          <select
-            id="product-sort"
-            value={sortBy}
-            onChange={(event) => {
-              setSortBy(event.target.value as SortOptionValue);
-              setPage(1);
-            }}
-            className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {canManageProducts && (
-          <div className="space-y-1 shrink-0">
-            <span className="block text-sm font-semibold text-zinc-800">Status</span>
+          {canManageProducts && (
             <div
               role="group"
               aria-label="Filter by status"
-              className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
+              className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white p-0.5"
             >
               {STATUS_FILTERS.map((filter) => (
                 <button
@@ -277,10 +329,11 @@ export function InventoryPage() {
                   type="button"
                   aria-pressed={status === filter.value}
                   onClick={() => {
+                    clearNotice();
                     setStatus(filter.value);
                     setPage(1);
                   }}
-                  className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
+                  className={`h-full px-3 rounded-md text-sm font-semibold transition-colors ${
                     status === filter.value
                       ? 'bg-zinc-900 text-white'
                       : 'text-zinc-600 hover:bg-zinc-100'
@@ -290,21 +343,8 @@ export function InventoryPage() {
                 </button>
               ))}
             </div>
-          </div>
-        )}
-
-        <label className="inline-flex items-center gap-2 text-sm font-semibold text-zinc-800 lg:pb-2 whitespace-nowrap shrink-0">
-          <input
-            type="checkbox"
-            checked={lowStockOnly}
-            onChange={(event) => {
-              setLowStockOnly(event.target.checked);
-              setPage(1);
-            }}
-            className="h-4 w-4 rounded border-zinc-300"
-          />
-          Low stock only
-        </label>
+          )}
+        </div>
       </div>
 
       {/* Inventory Table */}
@@ -347,14 +387,25 @@ export function InventoryPage() {
             <table className="w-full text-left text-sm">
               <thead className="bg-zinc-100/80 text-zinc-700 border-b border-zinc-200 text-xs uppercase font-semibold">
                 <tr>
-                  <th className="py-3 px-4">SKU</th>
-                  <th className="py-3 px-4">Product Name</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4 text-right">Selling Price (BDT)</th>
-                  <th className="py-3 px-4 text-center">Stock</th>
-                  <th className="py-3 px-4">Stock Status</th>
-                  {showActiveColumn && <th className="py-3 px-4">Product Status</th>}
-                  {canManageProducts && <th className="py-3 px-4">Actions</th>}
+                  <SortHeader field="sku" label="SKU" sortBy={sortBy} onSort={handleSort} />
+                  <SortHeader
+                    field="name"
+                    label="Product Name"
+                    sortBy={sortBy}
+                    onSort={handleSort}
+                  />
+                  <th className="py-3 px-3">Category</th>
+                  <th className="py-3 px-3 text-right">Selling Price (BDT)</th>
+                  <SortHeader
+                    field="stock"
+                    label="Stock"
+                    sortBy={sortBy}
+                    onSort={handleSort}
+                    className="text-center"
+                  />
+                  <th className="py-3 px-3">Stock Status</th>
+                  {showActiveColumn && <th className="py-3 px-3">Product Status</th>}
+                  {canManageProducts && <th className="py-3 px-3">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -362,23 +413,23 @@ export function InventoryPage() {
                   const stockStatus = getStockStatus(product.stockQty, product.lowStock);
                   return (
                     <tr key={product.id} className="hover:bg-zinc-50/80 transition-colors">
-                      <td className="py-3.5 px-4 font-mono text-xs font-semibold text-zinc-700">
+                      <td className="py-3 px-3 font-mono text-xs font-semibold text-zinc-700 whitespace-nowrap">
                         {product.sku}
                       </td>
-                      <td className="py-3.5 px-4 font-medium text-zinc-900">{product.name}</td>
-                      <td className="py-3.5 px-4 text-zinc-600">{product.categoryName}</td>
-                      <td className="py-3.5 px-4 text-right font-semibold text-zinc-900">
+                      <td className="py-3 px-3 font-medium text-zinc-900">{product.name}</td>
+                      <td className="py-3 px-3 text-zinc-600">{product.categoryName}</td>
+                      <td className="py-3 px-3 text-right font-semibold text-zinc-900">
                         BDT {Number(product.sellingPrice).toFixed(2)}
                       </td>
-                      <td className="py-3.5 px-4 text-center font-semibold text-zinc-800">
+                      <td className="py-3 px-3 text-center font-semibold text-zinc-800 leading-5 align-middle">
                         {product.stockQty}
-                        <span className="block text-[11px] font-normal text-zinc-500">
+                        <span className="block mt-0.5 text-[11px] leading-4 font-normal text-zinc-500 whitespace-nowrap">
                           min {product.minStock}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3 px-3">
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
                             stockStatus === 'In Stock'
                               ? 'bg-zinc-100 text-zinc-800 border border-zinc-300'
                               : stockStatus === 'Low Stock'
@@ -399,7 +450,7 @@ export function InventoryPage() {
                         </span>
                       </td>
                       {showActiveColumn && (
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3">
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
                               product.isActive
@@ -412,16 +463,42 @@ export function InventoryPage() {
                         </td>
                       )}
                       {canManageProducts && (
-                        <td className="py-3.5 px-4">
-                          <button
-                            type="button"
-                            onClick={() => navigate(`/products/${product.id}/edit`)}
-                            aria-label={`Edit ${product.name}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
-                          >
-                            <Pencil className="w-3 h-3" />
-                            Edit
-                          </button>
+                        <td className="py-3 px-3">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/products/${product.id}/edit`)}
+                              aria-label={`Edit ${product.name}`}
+                              title="Edit"
+                              className="inline-flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                            >
+                              <Pencil className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                              <span className="hidden xl:inline">Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                clearNotice();
+                                setStatusTarget(product);
+                              }}
+                              aria-label={`${product.isActive ? 'Deactivate' : 'Reactivate'} ${product.name}`}
+                              title={product.isActive ? 'Deactivate' : 'Reactivate'}
+                              className={`inline-flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                                product.isActive
+                                  ? 'border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100'
+                                  : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {product.isActive ? (
+                                <Ban className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                              ) : (
+                                <RotateCcw className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                              )}
+                              <span className="hidden xl:inline">
+                                {product.isActive ? 'Deactivate' : 'Reactivate'}
+                              </span>
+                            </button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -462,6 +539,14 @@ export function InventoryPage() {
           </div>
         )}
       </div>
+
+      {statusTarget !== null && (
+        <ProductStatusDialog
+          product={statusTarget}
+          onClose={() => setStatusTarget(null)}
+          onDone={handleStatusChanged}
+        />
+      )}
     </div>
   );
 }

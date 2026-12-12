@@ -256,27 +256,72 @@ describe('InventoryPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
     await waitFor(() => expect(lastListCall()).toMatchObject({ page: 2 }));
 
-    fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'stock:asc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Stock' }));
 
     await waitFor(() =>
       expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'asc', page: 1 }),
     );
   });
 
-  it('resets sort to default when clearing filters', async () => {
-    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
+  it('sorts from the column headers: ascending, descending, then back to the default order', async () => {
     renderInventoryPage();
-    expect(await screen.findByText('No products yet.')).toBeInTheDocument();
+    // the table is replaced by a spinner while a request runs, so wait for the header each time
+    const header = async (name: string) =>
+      (await screen.findByRole('button', { name })).closest('th')!;
+    const clickHeader = async (name: string) => {
+      const calls = vi.mocked(productsApi.listProducts).mock.calls.length;
+      fireEvent.click(await screen.findByRole('button', { name }));
+      await waitFor(() =>
+        expect(vi.mocked(productsApi.listProducts).mock.calls.length).toBe(calls + 1),
+      );
+    };
+    const expectNeutral = async () => {
+      for (const name of ['SKU', 'Product Name', 'Stock']) {
+        expect(await header(name)).toHaveAttribute('aria-sort', 'none');
+      }
+    };
 
-    const sortSelect = screen.getByLabelText('Sort by') as HTMLSelectElement;
-    fireEvent.change(sortSelect, { target: { value: 'sku:desc' } });
+    // default: no column chosen, every header neutral, no sort parameters (backend: name A–Z)
+    await expectNeutral();
+    expect(lastListCall().sort).toBeUndefined();
+
+    await clickHeader('Stock');
+    expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'asc', page: 1 });
+    expect(await header('Stock')).toHaveAttribute('aria-sort', 'ascending');
+
+    await clickHeader('Stock');
+    expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'desc' });
+    expect(await header('Stock')).toHaveAttribute('aria-sort', 'descending');
+
+    await clickHeader('Stock'); // third click: back to the default order
+    expect(lastListCall().sort).toBeUndefined();
+    expect(lastListCall().order).toBeUndefined();
+    await expectNeutral();
+
+    // another column always starts at ascending, and only one column is active
+    await clickHeader('Product Name');
+    await clickHeader('SKU');
+    expect(lastListCall()).toMatchObject({ sort: 'sku', order: 'asc' });
+    expect(await header('SKU')).toHaveAttribute('aria-sort', 'ascending');
+    expect(await header('Product Name')).toHaveAttribute('aria-sort', 'none');
+  });
+
+  it('resets sort to default when clearing filters', async () => {
+    renderInventoryPage();
+    await screen.findByText('Logitech M90 Mouse');
+    fireEvent.click(screen.getByRole('button', { name: 'SKU' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ sort: 'sku', order: 'asc' }));
+
+    // a filter with no results shows the empty state and its "Clear filters" button
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf([]));
+    fireEvent.click(screen.getByLabelText('Low stock only'));
     expect(
       await screen.findByText('No products match your search or filters.'),
     ).toBeInTheDocument();
 
+    vi.mocked(productsApi.listProducts).mockResolvedValue(pageOf(PRODUCTS));
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     await waitFor(() => {
-      expect(sortSelect.value).toBe('name:asc');
       expect(lastListCall().sort).toBeUndefined();
       expect(lastListCall().order).toBeUndefined();
       expect(lastListCall().page).toBe(1);
@@ -328,6 +373,9 @@ describe('InventoryPage', () => {
 
     expect(screen.queryByRole('button', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit / })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^(Deactivate|Reactivate) / }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Filter by status' })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Product Status' })).not.toBeInTheDocument();
     expect(lastListCall().status).toBeUndefined();
@@ -356,6 +404,28 @@ describe('InventoryPage', () => {
     await screen.findByText('Logitech M90 Mouse');
   });
 
+  it('hides the success notice when the user searches or closes it', async () => {
+    const notice = 'Product "Keyboard" created.';
+    const renderWithNotice = () =>
+      render(
+        <MemoryRouter initialEntries={[{ pathname: '/inventory', state: { notice } }]}>
+          <InventoryPage />
+        </MemoryRouter>,
+      );
+
+    const { unmount } = renderWithNotice();
+    expect(await screen.findByRole('status')).toHaveTextContent(notice);
+    fireEvent.change(screen.getByLabelText('Search products'), { target: { value: 'key' } });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search products')).toHaveValue('key');
+    unmount();
+
+    renderWithNotice();
+    expect(await screen.findByRole('status')).toHaveTextContent(notice);
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it.each(['Administrator', 'Store Staff'] as const)(
     'shows product Edit actions to %s and navigates to the edit route',
     async (role) => {
@@ -369,4 +439,81 @@ describe('InventoryPage', () => {
       expect(screen.getByText(/^\/products\/1\/edit$/)).toBeInTheDocument();
     },
   );
+
+  describe('Deactivate / Reactivate from the list (FR-PRD-05)', () => {
+    it.each(['Administrator', 'Store Staff'] as const)(
+      '%s deactivates a product after confirmation; the list reloads with a notice',
+      async (role) => {
+        mockAuthRole(role);
+        const update = vi
+          .spyOn(productsApi, 'updateProduct')
+          .mockResolvedValue({} as productsApi.Product);
+        renderInventoryPage();
+        await screen.findByText('Logitech M90 Mouse');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate Logitech M90 Mouse' }));
+        expect(
+          screen.getByText(/cannot be used in new sales or purchase orders/),
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+
+        expect(
+          await screen.findByText('Product "Logitech M90 Mouse" deactivated.'),
+        ).toBeInTheDocument();
+        expect(update).toHaveBeenCalledWith(1, { isActive: false });
+        expect(productsApi.listProducts).toHaveBeenCalledTimes(2);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      },
+    );
+
+    it('reactivates an inactive product', async () => {
+      vi.mocked(productsApi.listProducts).mockResolvedValue(
+        pageOf([makeProduct({ id: 5, name: 'Old Mouse', isActive: false })]),
+      );
+      const update = vi
+        .spyOn(productsApi, 'updateProduct')
+        .mockResolvedValue({} as productsApi.Product);
+      renderInventoryPage();
+      await screen.findByText('Old Mouse');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reactivate Old Mouse' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+      expect(await screen.findByText('Product "Old Mouse" reactivated.')).toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(5, { isActive: true });
+    });
+
+    it('cancel closes the dialog without a request', async () => {
+      const update = vi.spyOn(productsApi, 'updateProduct');
+      renderInventoryPage();
+      await screen.findByText('Logitech M90 Mouse');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Deactivate Logitech M90 Mouse' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(update).not.toHaveBeenCalled();
+    });
+
+    it('explains a refused reactivation when the category is inactive, and keeps the dialog open', async () => {
+      vi.mocked(productsApi.listProducts).mockResolvedValue(
+        pageOf([makeProduct({ id: 5, name: 'Old Mouse', isActive: false })]),
+      );
+      vi.spyOn(productsApi, 'updateProduct').mockRejectedValue(
+        Object.assign(new Error('Request failed'), {
+          isAxiosError: true,
+          response: { status: 422, data: { code: 'CATEGORY_INACTIVE', message: 'inactive' } },
+        }),
+      );
+      renderInventoryPage();
+      await screen.findByText('Old Mouse');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Reactivate Old Mouse' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/inactive category/);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.queryByText(/reactivated\./)).not.toBeInTheDocument();
+    });
+  });
 });
