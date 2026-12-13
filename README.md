@@ -419,7 +419,7 @@ When the backend is running, verify system health:
     "timestamp": "2026-11-04T00:00:00.000Z"
   }
   ```
-- **Inventory Summary**: `GET http://localhost:5001/api/inventory`
+- **Inventory Summary**: `GET http://localhost:5001/api/inventory` (Administrator and Store Staff only; Sales Staff gets 403)
 - **Sales Summary**: `GET http://localhost:5001/api/sales`
 
 ---
