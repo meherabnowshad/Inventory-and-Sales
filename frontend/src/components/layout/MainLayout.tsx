@@ -5,7 +5,7 @@ import { Header } from './Header';
 
 export function MainLayout() {
   // Small screens: the sidebar is a slide-in menu, closed by default.
-  // From md (768px) up it is always visible and this state has no effect
+  // From lg (1024px) up it is always visible and this state has no effect
   const [isNavOpen, setIsNavOpen] = useState(false);
   const closeNav = useCallback(() => setIsNavOpen(false), []);
 
@@ -28,7 +28,7 @@ export function MainLayout() {
           data-testid="nav-backdrop"
           aria-hidden="true"
           onClick={closeNav}
-          className="fixed inset-0 z-30 bg-black/40 md:hidden"
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
         />
       )}
       <div className="flex-1 flex flex-col min-w-0">
