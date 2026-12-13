@@ -199,6 +199,46 @@ describe('SuppliersPage (IMS-15)', () => {
     expect(suppliersApi.updateSupplier).toHaveBeenCalledWith(1, { isActive: false });
   });
 
+  it('hides the success message when the user searches, without losing the search', async () => {
+    vi.spyOn(suppliersApi, 'updateSupplier').mockResolvedValue(makeSupplier({ isActive: false }));
+    render(<SuppliersPage />);
+    await screen.findByText('Rahman Traders');
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Rahman Traders' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('deactivated');
+
+    fireEvent.change(screen.getByLabelText('Search suppliers'), { target: { value: 'Tech' } });
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Search suppliers')).toHaveValue('Tech');
+  });
+
+  it('hides the success message on a status filter change, and the close button keeps the filters', async () => {
+    vi.spyOn(suppliersApi, 'updateSupplier').mockResolvedValue(makeSupplier({ isActive: false }));
+    render(<SuppliersPage />);
+    await screen.findByText('Rahman Traders');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate Rahman Traders' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Deactivate' }));
+    await screen.findByRole('status');
+    fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    await waitFor(() => expect(lastListCall()).toMatchObject({ status: 'inactive' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate Tech Source BD' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await screen.findByRole('status');
+    const callsBefore = vi.mocked(suppliersApi.listSuppliers).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss message' }));
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Inactive' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(vi.mocked(suppliersApi.listSuppliers).mock.calls.length).toBe(callsBefore); // no reload
+  });
+
   it('reactivates an inactive supplier', async () => {
     vi.spyOn(suppliersApi, 'updateSupplier').mockResolvedValue(makeSupplier({ id: 2 }));
     render(<SuppliersPage />);

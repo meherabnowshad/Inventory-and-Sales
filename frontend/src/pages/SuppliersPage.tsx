@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Ban, Loader2, Pencil, Plus, RotateCcw, Search, Truck } from 'lucide-react';
+import { SuccessNotice } from '../components/common/SuccessNotice';
+import { useNotice } from '../hooks/useNotice';
 import { SupplierFormModal } from '../components/suppliers/SupplierFormModal';
 import { SupplierStatusDialog } from '../components/suppliers/SupplierStatusDialog';
 import { listSuppliers } from '../services/suppliers';
@@ -28,7 +30,7 @@ export function SuppliersPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [formTarget, setFormTarget] = useState<Supplier | 'new' | null>(null);
   const [statusTarget, setStatusTarget] = useState<Supplier | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { notice, showNotice, clearNotice } = useNotice();
 
   // Search after the user stops typing; back to page 1 only when the term really changed
   useEffect(() => {
@@ -69,12 +71,15 @@ export function SuppliersPage() {
     };
   }, [debouncedSearch, status, page, reloadKey]);
 
-  const handleSaved = useCallback((message: string) => {
-    setFormTarget(null);
-    setStatusTarget(null);
-    setNotice(message);
-    setReloadKey((key) => key + 1);
-  }, []);
+  const handleSaved = useCallback(
+    (message: string) => {
+      setFormTarget(null);
+      setStatusTarget(null);
+      showNotice(message);
+      setReloadKey((key) => key + 1);
+    },
+    [showNotice],
+  );
 
   const hasFilters = debouncedSearch !== '' || status !== 'all';
   const clearFilters = () => {
@@ -98,7 +103,7 @@ export function SuppliersPage() {
         <button
           type="button"
           onClick={() => {
-            setNotice(null);
+            clearNotice();
             setFormTarget('new');
           }}
           className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-900 hover:bg-black text-white rounded-lg text-sm font-semibold shadow-sm"
@@ -108,39 +113,35 @@ export function SuppliersPage() {
         </button>
       </div>
 
-      {notice && (
-        <div
-          role="status"
-          className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
-        >
-          {notice}
-        </div>
-      )}
+      <SuccessNotice message={notice} onDismiss={clearNotice} />
 
-      <div className="bg-white p-4 rounded-xl border border-zinc-200 shadow-sm flex flex-col sm:flex-row gap-3 sm:items-end sm:justify-between">
-        <div className="space-y-1 w-full sm:w-80">
-          <label htmlFor="supplier-search" className="text-sm font-semibold text-zinc-800">
-            Search suppliers
-          </label>
-          <div className="relative">
-            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      {/* Filter bar: one row, same height everywhere; labels stay for screen readers only */}
+      <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0 basis-full sm:basis-auto">
+          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+            <label htmlFor="supplier-search" className="sr-only">
+              Search suppliers
+            </label>
+            <Search className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="supplier-search"
               type="search"
               placeholder="Search by name or phone"
               value={search}
               maxLength={120}
-              onChange={(event) => setSearch(event.target.value)}
-              className="w-full pl-9 pr-3 py-2 text-sm border border-zinc-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-zinc-800 bg-zinc-50/40 focus:bg-white text-zinc-900"
+              onChange={(event) => {
+                clearNotice();
+                setSearch(event.target.value);
+              }}
+              className="w-full pl-9 pr-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
             />
           </div>
         </div>
-        <div className="space-y-1">
-          <span className="block text-sm font-semibold text-zinc-800">Status</span>
+        <div className="flex flex-wrap items-center gap-3 ml-auto">
           <div
             role="group"
             aria-label="Filter by status"
-            className="inline-flex rounded-lg border border-zinc-300 bg-white p-1"
+            className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white p-0.5"
           >
             {STATUS_FILTERS.map((filter) => (
               <button
@@ -148,10 +149,11 @@ export function SuppliersPage() {
                 type="button"
                 aria-pressed={status === filter.value}
                 onClick={() => {
+                  clearNotice();
                   setStatus(filter.value);
                   setPage(1);
                 }}
-                className={`px-3 py-1 rounded-md text-sm font-semibold transition-colors ${
+                className={`h-full px-3 rounded-md text-sm font-semibold transition-colors ${
                   status === filter.value
                     ? 'bg-zinc-900 text-white'
                     : 'text-zinc-600 hover:bg-zinc-100'
@@ -243,7 +245,7 @@ export function SuppliersPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setNotice(null);
+                            clearNotice();
                             setFormTarget(supplier);
                           }}
                           aria-label={`Edit ${supplier.name}`}
@@ -255,11 +257,15 @@ export function SuppliersPage() {
                         <button
                           type="button"
                           onClick={() => {
-                            setNotice(null);
+                            clearNotice();
                             setStatusTarget(supplier);
                           }}
                           aria-label={`${supplier.isActive ? 'Deactivate' : 'Reactivate'} ${supplier.name}`}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
+                            supplier.isActive
+                              ? 'border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100'
+                              : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
+                          }`}
                         >
                           {supplier.isActive ? (
                             <Ban className="w-3 h-3" />

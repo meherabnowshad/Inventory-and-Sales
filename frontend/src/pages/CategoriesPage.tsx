@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Ban, Loader2, Pencil, Plus, RotateCcw, Tags, Trash2 } from 'lucide-react';
+import { SuccessNotice } from '../components/common/SuccessNotice';
+import { useNotice } from '../hooks/useNotice';
 import { CategoryConfirmDialog } from '../components/categories/CategoryConfirmDialog';
 import { CategoryFormModal } from '../components/categories/CategoryFormModal';
 import { useAuth } from '../context/AuthContext';
@@ -32,7 +34,7 @@ export function CategoriesPage() {
     category: CategoryItem;
     action: 'deactivate' | 'reactivate' | 'delete';
   } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null); // success message after saving
+  const { notice, showNotice, clearNotice } = useNotice(); // success message after saving
   const [reloadKey, setReloadKey] = useState(0); // bump to reload the list after a save
 
   // Runs on first render, when the filter changes and after a save; asks the API for the matching rows
@@ -56,18 +58,24 @@ export function CategoriesPage() {
   }, [status, reloadKey]);
 
   // Called by CategoryFormModal after a successful save: close the form, show a message, reload
-  const handleSaved = useCallback((message: string) => {
-    setFormTarget(null);
-    setNotice(message);
-    setReloadKey((k) => k + 1);
-  }, []);
+  const handleSaved = useCallback(
+    (message: string) => {
+      setFormTarget(null);
+      showNotice(message);
+      setReloadKey((k) => k + 1);
+    },
+    [showNotice],
+  );
 
   // Called by CategoryConfirmDialog after a successful Deactivate or Delete: same steps as handleSaved
-  const handleConfirmed = useCallback((message: string) => {
-    setConfirmTarget(null);
-    setNotice(message);
-    setReloadKey((k) => k + 1);
-  }, []);
+  const handleConfirmed = useCallback(
+    (message: string) => {
+      setConfirmTarget(null);
+      showNotice(message);
+      setReloadKey((k) => k + 1);
+    },
+    [showNotice],
+  );
 
   return (
     <div className="space-y-6">
@@ -83,7 +91,7 @@ export function CategoriesPage() {
           <button
             type="button"
             onClick={() => {
-              setNotice(null);
+              clearNotice();
               setFormTarget('new');
             }}
             className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-900 hover:bg-black text-white rounded-lg text-sm font-semibold shadow-sm"
@@ -94,15 +102,8 @@ export function CategoriesPage() {
         )}
       </div>
 
-      {/* Success message after create / edit */}
-      {notice && (
-        <div
-          role="status"
-          className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-sm text-emerald-800"
-        >
-          {notice}
-        </div>
-      )}
+      {/* Success message after create / edit; hides itself (hooks/useNotice.ts) */}
+      <SuccessNotice message={notice} onDismiss={clearNotice} />
 
       {/* Filter: All / Active / Inactive */}
       <div
@@ -115,7 +116,10 @@ export function CategoriesPage() {
             key={f.value}
             type="button"
             aria-pressed={status === f.value}
-            onClick={() => setStatus(f.value)}
+            onClick={() => {
+              clearNotice();
+              setStatus(f.value);
+            }}
             className={`px-4 py-1.5 rounded-md text-sm font-semibold transition-colors ${
               status === f.value ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'
             }`}
@@ -184,7 +188,7 @@ export function CategoriesPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setNotice(null);
+                              clearNotice();
                               setFormTarget(c);
                             }}
                             aria-label={`Edit ${c.name}`}
@@ -198,7 +202,7 @@ export function CategoriesPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                setNotice(null);
+                                clearNotice();
                                 setConfirmTarget({ category: c, action: 'deactivate' });
                               }}
                               aria-label={`Deactivate ${c.name}`}
@@ -211,7 +215,7 @@ export function CategoriesPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                setNotice(null);
+                                clearNotice();
                                 setConfirmTarget({ category: c, action: 'reactivate' });
                               }}
                               aria-label={`Reactivate ${c.name}`}
@@ -224,7 +228,7 @@ export function CategoriesPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setNotice(null);
+                              clearNotice();
                               setConfirmTarget({ category: c, action: 'delete' });
                             }}
                             aria-label={`Delete ${c.name}`}
