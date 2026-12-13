@@ -18,7 +18,9 @@ import {
 import { ProductStatusDialog } from '../components/products/ProductStatusDialog';
 import { SuccessNotice } from '../components/common/SuccessNotice';
 import { useNotice } from '../hooks/useNotice';
+import { MD_UP_QUERY, useMediaQuery } from '../hooks/useMediaQuery';
 import { getStockStatus } from '../utils/stock';
+import type { StockStatus } from '../utils/stock';
 import { fetchCategories } from '../services/api';
 import type { CategoryItem } from '../services/api';
 import { listProducts } from '../services/products';
@@ -43,6 +45,51 @@ type SortOptionValue = `${ProductSortField}:${ProductSortOrder}`;
 
 // null = no column chosen: the backend's default order (Product Name A–Z), every header shows ⇅
 type SortState = SortOptionValue | null;
+
+// Phones (below md) have no table headers, so a "Sort by" dropdown sets the same sort state.
+// '' = the default order
+const MOBILE_SORT_OPTIONS: { value: SortOptionValue | ''; label: string }[] = [
+  { value: '', label: 'Sort by' },
+  { value: 'name:asc', label: 'Name (A–Z)' },
+  { value: 'name:desc', label: 'Name (Z–A)' },
+  { value: 'sku:asc', label: 'SKU (A–Z)' },
+  { value: 'sku:desc', label: 'SKU (Z–A)' },
+  { value: 'stock:asc', label: 'Stock (low to high)' },
+  { value: 'stock:desc', label: 'Stock (high to low)' },
+];
+
+function StockStatusBadge({ status }: { status: StockStatus }) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
+        status === 'In Stock'
+          ? 'bg-zinc-100 text-zinc-800 border border-zinc-300'
+          : status === 'Low Stock'
+            ? 'bg-amber-50 text-amber-800 border border-amber-300'
+            : 'bg-rose-50 text-rose-800 border border-rose-300'
+      }`}
+    >
+      {status === 'In Stock' && <PackageCheck className="w-3 h-3 text-zinc-600" />}
+      {status === 'Low Stock' && <AlertCircle className="w-3 h-3 text-amber-600" />}
+      {status === 'Out of Stock' && <AlertTriangle className="w-3 h-3 text-rose-600" />}
+      {status}
+    </span>
+  );
+}
+
+function ProductStatusBadge({ isActive }: { isActive: boolean }) {
+  return (
+    <span
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
+        isActive
+          ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+          : 'bg-zinc-100 text-zinc-600 border border-zinc-300'
+      }`}
+    >
+      {isActive ? 'Active' : 'Inactive'}
+    </span>
+  );
+}
 
 interface SortHeaderProps {
   field: ProductSortField;
@@ -87,6 +134,8 @@ export function InventoryPage() {
   // Edit, New product and the status filter: Administrator and Store Staff only.
   // Sales Staff always gets active products from the backend, so the filter is hidden for them
   const canManageProducts = hasRole(['Administrator', 'Store Staff']);
+  // md (768px) and up: table with sortable headers. Below: product cards and a "Sort by" dropdown
+  const isMdUp = useMediaQuery(MD_UP_QUERY);
   const [noticeState] = useState(() => ({
     notice: typeof location.state?.notice === 'string' ? location.state.notice : null,
     path: `${location.pathname}${location.search}`,
@@ -259,10 +308,11 @@ export function InventoryPage() {
 
       <SuccessNotice message={notice} onDismiss={clearNotice} />
 
-      {/* Filter bar: one row, same height everywhere; labels stay for screen readers only */}
-      <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 flex-1 min-w-0 basis-full sm:basis-auto">
-          <div className="relative w-full sm:w-auto sm:flex-1 sm:min-w-[200px] sm:max-w-sm">
+      {/* Filter bar; labels stay for screen readers only.
+          md and up: one row. Phones: search / category + sort / low stock + status, 3 rows */}
+      <div className="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:justify-between md:gap-3">
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center md:gap-3 md:flex-1 md:min-w-0">
+          <div className="relative w-full md:w-auto md:flex-1 md:min-w-[200px] md:max-w-sm">
             <label htmlFor="product-search" className="sr-only">
               Search products
             </label>
@@ -280,30 +330,56 @@ export function InventoryPage() {
               className="w-full pl-9 pr-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
             />
           </div>
-          <div className="w-full sm:w-48">
-            <label htmlFor="product-category-filter" className="sr-only">
-              Category
-            </label>
-            <select
-              id="product-category-filter"
-              value={categoryId}
-              onChange={(event) => {
-                clearNotice();
-                setCategoryId(event.target.value);
-                setPage(1);
-              }}
-              className="w-full px-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
-            >
-              <option value="">All categories</option>
-              {categories.map((category) => (
-                <option key={category.id} value={category.id}>
-                  {category.isActive ? category.name : `${category.name} (inactive)`}
-                </option>
-              ))}
-            </select>
+          <div className="grid grid-cols-2 gap-2 md:block md:w-48">
+            <div className="min-w-0">
+              <label htmlFor="product-category-filter" className="sr-only">
+                Category
+              </label>
+              <select
+                id="product-category-filter"
+                value={categoryId}
+                onChange={(event) => {
+                  clearNotice();
+                  setCategoryId(event.target.value);
+                  setPage(1);
+                }}
+                className="w-full px-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+              >
+                <option value="">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.id}>
+                    {category.isActive ? category.name : `${category.name} (inactive)`}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {/* Phones only: the table headers (and their sort buttons) are not shown there */}
+            {!isMdUp && (
+              <div className="min-w-0 md:hidden">
+                <label htmlFor="product-sort-mobile" className="sr-only">
+                  Sort by
+                </label>
+                <select
+                  id="product-sort-mobile"
+                  value={sortBy ?? ''}
+                  onChange={(event) => {
+                    clearNotice();
+                    setSortBy((event.target.value || null) as SortState);
+                    setPage(1);
+                  }}
+                  className="w-full px-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+                >
+                  {MOBILE_SORT_OPTIONS.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.value ? `Sort: ${option.label}` : option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3 ml-auto">
+        <div className="flex items-center justify-between gap-3 md:justify-start md:ml-auto">
           <label className="inline-flex h-9 items-center gap-2 text-sm font-semibold text-zinc-800 whitespace-nowrap">
             <input
               type="checkbox"
@@ -382,8 +458,81 @@ export function InventoryPage() {
               </button>
             )}
           </div>
+        ) : !isMdUp ? (
+          // Phones: one card per product (no table)
+          <ul aria-label="Products" className="divide-y divide-zinc-100 md:hidden">
+            {products.map((product) => {
+              const stockStatus = getStockStatus(product.stockQty, product.lowStock);
+              return (
+                <li key={product.id} className="p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-zinc-100 border border-zinc-200 font-mono text-xs font-semibold text-zinc-700">
+                      {product.sku}
+                    </span>
+                    {showActiveColumn && <ProductStatusBadge isActive={product.isActive} />}
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-semibold text-zinc-900">{product.name}</h3>
+                    <p className="text-xs text-zinc-500 mt-0.5">{product.categoryName}</p>
+                  </div>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+                    <div>
+                      <dt className="text-xs text-zinc-500">Selling Price</dt>
+                      <dd className="font-semibold text-zinc-900 whitespace-nowrap">
+                        BDT {Number(product.sellingPrice).toFixed(2)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-zinc-500">Stock</dt>
+                      <dd className="font-semibold text-zinc-800">
+                        {product.stockQty}{' '}
+                        <span className="text-xs font-normal text-zinc-500">
+                          (min {product.minStock})
+                        </span>
+                      </dd>
+                    </div>
+                  </dl>
+                  <StockStatusBadge status={stockStatus} />
+                  {canManageProducts && (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/products/${product.id}/edit`)}
+                        aria-label={`Edit ${product.name}`}
+                        className="inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border border-zinc-300 text-sm font-semibold text-zinc-700 hover:bg-zinc-100"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          clearNotice();
+                          setStatusTarget(product);
+                        }}
+                        aria-label={`${product.isActive ? 'Deactivate' : 'Reactivate'} ${product.name}`}
+                        className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-lg border text-sm font-semibold ${
+                          product.isActive
+                            ? 'border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100'
+                            : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
+                        }`}
+                      >
+                        {product.isActive ? (
+                          <Ban className="w-3.5 h-3.5" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                        {product.isActive ? 'Deactivate' : 'Reactivate'}
+                      </button>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         ) : (
-          <div className="overflow-x-auto">
+          // md and up: the table, every column; it scrolls sideways (visible scrollbar) when narrow
+          <div className="hidden md:block overflow-x-auto scrollbar-visible">
             <table className="w-full text-left text-sm">
               <thead className="bg-zinc-100/80 text-zinc-700 border-b border-zinc-200 text-xs uppercase font-semibold">
                 <tr>
@@ -395,7 +544,7 @@ export function InventoryPage() {
                     onSort={handleSort}
                   />
                   <th className="py-3 px-3">Category</th>
-                  <th className="py-3 px-3 text-right">Selling Price (BDT)</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">Selling Price (BDT)</th>
                   <SortHeader
                     field="stock"
                     label="Stock"
@@ -403,9 +552,11 @@ export function InventoryPage() {
                     onSort={handleSort}
                     className="text-center"
                   />
-                  <th className="py-3 px-3">Stock Status</th>
-                  {showActiveColumn && <th className="py-3 px-3">Product Status</th>}
-                  {canManageProducts && <th className="py-3 px-3">Actions</th>}
+                  <th className="py-3 px-3 whitespace-nowrap">Stock Status</th>
+                  {showActiveColumn && (
+                    <th className="py-3 px-3 whitespace-nowrap">Product Status</th>
+                  )}
+                  {canManageProducts && <th className="py-3 px-3 whitespace-nowrap">Actions</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -416,9 +567,13 @@ export function InventoryPage() {
                       <td className="py-3 px-3 font-mono text-xs font-semibold text-zinc-700 whitespace-nowrap">
                         {product.sku}
                       </td>
-                      <td className="py-3 px-3 font-medium text-zinc-900">{product.name}</td>
-                      <td className="py-3 px-3 text-zinc-600">{product.categoryName}</td>
-                      <td className="py-3 px-3 text-right font-semibold text-zinc-900">
+                      <td className="py-3 px-3 min-w-[180px] font-medium text-zinc-900">
+                        {product.name}
+                      </td>
+                      <td className="py-3 px-3 min-w-[110px] text-zinc-600">
+                        {product.categoryName}
+                      </td>
+                      <td className="py-3 px-3 text-right font-semibold text-zinc-900 whitespace-nowrap">
                         BDT {Number(product.sellingPrice).toFixed(2)}
                       </td>
                       <td className="py-3 px-3 text-center font-semibold text-zinc-800 leading-5 align-middle">
@@ -428,52 +583,25 @@ export function InventoryPage() {
                         </span>
                       </td>
                       <td className="py-3 px-3">
-                        <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${
-                            stockStatus === 'In Stock'
-                              ? 'bg-zinc-100 text-zinc-800 border border-zinc-300'
-                              : stockStatus === 'Low Stock'
-                                ? 'bg-amber-50 text-amber-800 border border-amber-300'
-                                : 'bg-rose-50 text-rose-800 border border-rose-300'
-                          }`}
-                        >
-                          {stockStatus === 'In Stock' && (
-                            <PackageCheck className="w-3 h-3 text-zinc-600" />
-                          )}
-                          {stockStatus === 'Low Stock' && (
-                            <AlertCircle className="w-3 h-3 text-amber-600" />
-                          )}
-                          {stockStatus === 'Out of Stock' && (
-                            <AlertTriangle className="w-3 h-3 text-rose-600" />
-                          )}
-                          {stockStatus}
-                        </span>
+                        <StockStatusBadge status={stockStatus} />
                       </td>
                       {showActiveColumn && (
-                        <td className="py-3 px-3">
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              product.isActive
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                                : 'bg-zinc-100 text-zinc-600 border border-zinc-300'
-                            }`}
-                          >
-                            {product.isActive ? 'Active' : 'Inactive'}
-                          </span>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <ProductStatusBadge isActive={product.isActive} />
                         </td>
                       )}
                       {canManageProducts && (
-                        <td className="py-3 px-3">
+                        <td className="py-3 px-3 whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
                             <button
                               type="button"
                               onClick={() => navigate(`/products/${product.id}/edit`)}
                               aria-label={`Edit ${product.name}`}
                               title="Edit"
-                              className="inline-flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-zinc-300 text-xs font-semibold text-zinc-700 hover:bg-zinc-100"
                             >
-                              <Pencil className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
-                              <span className="hidden xl:inline">Edit</span>
+                              <Pencil className="w-3 h-3" />
+                              <span>Edit</span>
                             </button>
                             <button
                               type="button"
@@ -483,20 +611,18 @@ export function InventoryPage() {
                               }}
                               aria-label={`${product.isActive ? 'Deactivate' : 'Reactivate'} ${product.name}`}
                               title={product.isActive ? 'Deactivate' : 'Reactivate'}
-                              className={`inline-flex items-center gap-1 px-2 xl:px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
+                              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold whitespace-nowrap ${
                                 product.isActive
                                   ? 'border-red-200 bg-red-50/60 text-red-600 hover:bg-red-100'
                                   : 'border-zinc-300 text-zinc-700 hover:bg-zinc-100'
                               }`}
                             >
                               {product.isActive ? (
-                                <Ban className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                                <Ban className="w-3 h-3" />
                               ) : (
-                                <RotateCcw className="w-3.5 h-3.5 xl:w-3 xl:h-3" />
+                                <RotateCcw className="w-3 h-3" />
                               )}
-                              <span className="hidden xl:inline">
-                                {product.isActive ? 'Deactivate' : 'Reactivate'}
-                              </span>
+                              <span>{product.isActive ? 'Deactivate' : 'Reactivate'}</span>
                             </button>
                           </div>
                         </td>

@@ -1,6 +1,6 @@
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { InventoryPage, PAGE_SIZE } from '../pages/InventoryPage';
 import { getStockStatus } from '../utils/stock';
 import * as authContext from '../context/AuthContext';
@@ -515,5 +515,116 @@ describe('InventoryPage', () => {
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       expect(screen.queryByText(/reactivated\./)).not.toBeInTheDocument();
     });
+  });
+
+  describe('Phones (below 768px): cards and a Sort by dropdown', () => {
+    let changeListener: (() => void) | null = null;
+    let isWide = false;
+
+    beforeEach(() => {
+      isWide = false;
+      changeListener = null;
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn((query: string) => ({
+          media: query,
+          get matches() {
+            return isWide;
+          },
+          addEventListener: (_type: string, listener: () => void) => {
+            changeListener = listener;
+          },
+          removeEventListener: vi.fn(),
+        })),
+      );
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('shows one card per product instead of the table', async () => {
+      renderInventoryPage();
+
+      const list = await screen.findByRole('list', { name: 'Products' });
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      const cards = within(list).getAllByRole('listitem');
+      expect(cards).toHaveLength(3);
+
+      const mouseCard = cards[0];
+      expect(within(mouseCard).getByText('MS-M90')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('Active')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('Logitech M90 Mouse')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('Mice')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('BDT 500.00')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('(min 5)')).toBeInTheDocument();
+      expect(within(mouseCard).getByText('In Stock')).toBeInTheDocument();
+      expect(
+        within(mouseCard).getByRole('button', { name: 'Edit Logitech M90 Mouse' }),
+      ).toBeInTheDocument();
+      expect(
+        within(mouseCard).getByRole('button', { name: 'Deactivate Logitech M90 Mouse' }),
+      ).toBeInTheDocument();
+
+      expect(within(cards[1]).getByText('Low Stock')).toBeInTheDocument();
+      expect(within(cards[2]).getByText('Out of Stock')).toBeInTheDocument();
+    });
+
+    it('Deactivate on a card opens the same confirm dialog', async () => {
+      renderInventoryPage();
+      await screen.findByRole('list', { name: 'Products' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Deactivate Logitech M90 Mouse' }));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+
+    it('Sales Staff cards have no action buttons and no product status badge', async () => {
+      mockAuthRole('Sales Staff');
+      renderInventoryPage();
+
+      const list = await screen.findByRole('list', { name: 'Products' });
+      expect(within(list).queryByRole('button')).not.toBeInTheDocument();
+      expect(within(list).queryByText('Active')).not.toBeInTheDocument();
+    });
+
+    it('the Sort by dropdown sorts through the backend, and Sort by resets to the default order', async () => {
+      renderInventoryPage();
+      await screen.findByRole('list', { name: 'Products' });
+      const sort = screen.getByLabelText('Sort by');
+      expect(sort).toHaveValue('');
+      expect(lastListCall()).not.toHaveProperty('sort');
+
+      fireEvent.change(sort, { target: { value: 'stock:desc' } });
+      await waitFor(() =>
+        expect(lastListCall()).toMatchObject({ sort: 'stock', order: 'desc', page: 1 }),
+      );
+
+      fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: '' } });
+      await waitFor(() => expect(lastListCall()).not.toHaveProperty('sort'));
+    });
+
+    it('keeps the chosen sort when the screen grows to the table, and shows it in the header', async () => {
+      renderInventoryPage();
+      await screen.findByRole('list', { name: 'Products' });
+      fireEvent.change(screen.getByLabelText('Sort by'), { target: { value: 'name:desc' } });
+      await waitFor(() => expect(lastListCall()).toMatchObject({ sort: 'name', order: 'desc' }));
+
+      isWide = true;
+      act(() => changeListener?.());
+
+      expect(await screen.findByRole('table')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
+      expect(screen.getByRole('columnheader', { name: /Product Name/ })).toHaveAttribute(
+        'aria-sort',
+        'descending',
+      );
+    });
+  });
+
+  it('has no Sort by dropdown on wider screens (the table headers sort)', async () => {
+    renderInventoryPage();
+    await screen.findByRole('table');
+    expect(screen.queryByLabelText('Sort by')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Products' })).not.toBeInTheDocument();
   });
 });

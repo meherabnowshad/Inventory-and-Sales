@@ -70,7 +70,7 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
 
 interface SidebarProps {
   // Small screens only: whether the slide-in menu is open, and how to close it.
-  // From md (768px) up the sidebar is always shown and these are not used
+  // From lg (1024px) up the sidebar is always shown and these are not used
   isOpen?: boolean;
   onClose?: () => void;
 }
@@ -91,10 +91,10 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
   return (
     // Small screens: fixed panel that slides in over the page (opened from the Header menu button).
-    // md and up: part of the page layout, always visible, as before
+    // lg and up: part of the page layout, always visible, and sticky so the links never scroll away
     <aside
       id="app-sidebar"
-      className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#14171c] text-zinc-300 flex flex-col shrink-0 border-r border-zinc-800/80 transition-[transform,visibility] duration-200 md:static md:min-h-screen md:translate-x-0 md:visible ${
+      className={`fixed inset-y-0 left-0 z-40 w-64 overflow-y-auto bg-[#14171c] text-zinc-300 flex flex-col shrink-0 border-r border-zinc-800/80 transition-[transform,visibility] duration-200 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:visible ${
         isOpen ? 'translate-x-0' : '-translate-x-full invisible'
       }`}
     >
@@ -111,7 +111,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             type="button"
             onClick={onClose}
             aria-label="Close menu"
-            className="ml-auto p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 md:hidden"
+            className="ml-auto p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 lg:hidden"
           >
             <X className="w-5 h-5" />
           </button>

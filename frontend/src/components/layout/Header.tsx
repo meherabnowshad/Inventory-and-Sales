@@ -27,7 +27,7 @@ export function Header({ onMenuClick, isMenuOpen = false }: HeaderProps) {
             aria-label="Open menu"
             aria-expanded={isMenuOpen}
             aria-controls="app-sidebar"
-            className="p-1.5 -ml-1.5 rounded-lg text-zinc-700 hover:bg-zinc-100 md:hidden"
+            className="p-1.5 -ml-1.5 rounded-lg text-zinc-700 hover:bg-zinc-100 lg:hidden"
           >
             <Menu className="w-5 h-5" />
           </button>
