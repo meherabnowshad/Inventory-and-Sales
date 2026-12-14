@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ValidationPipe, BadRequestException, UnauthorizedException } from '@nestjs/common';
-import { AuthController } from './auth.controller';
+import { AuthController, REFRESH_COOKIE_OPTIONS } from './auth.controller';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 
@@ -303,6 +303,16 @@ describe('AuthController (IMS-05.1, IMS-05.2, IMS-05.3 | FR-AUTH-01, FR-AUTH-02,
       >;
       expect(transformedDto.injectedAdmin).toBeUndefined();
       expect(transformedDto.password).toBe('Password123');
+    });
+  });
+
+  describe('REFRESH_COOKIE_OPTIONS (NFR-SEC-06)', () => {
+    it('sets HttpOnly and SameSite=Strict on the refresh token cookie', () => {
+      expect(REFRESH_COOKIE_OPTIONS).toMatchObject({
+        httpOnly: true,
+        sameSite: 'strict',
+        path: '/api/auth',
+      });
     });
   });
 });
