@@ -1,4 +1,9 @@
+import axios from 'axios';
 import type { ProductWarning } from '../services/products';
+
+export const PRODUCT_SAVE_NETWORK_ERROR =
+  'Could not reach the server. Check your connection and try again.';
+const PRODUCT_SAVE_FALLBACK_ERROR = 'Could not save the product. Please try again.';
 
 export type ProductApiIssue =
   | {
@@ -111,6 +116,10 @@ function warningFrom(value: unknown): ProductWarning | undefined {
 }
 
 export function parseProductApiIssue(error: unknown): ProductApiIssue {
+  if (axios.isAxiosError(error) && !error.response) {
+    return { kind: 'message', message: PRODUCT_SAVE_NETWORK_ERROR };
+  }
+
   const root = asRecord(error);
   const response = asRecord(root?.response);
   const payload = asRecord(response?.data) ?? asRecord(root?.data) ?? root;
@@ -192,13 +201,9 @@ export function parseProductApiIssue(error: unknown): ProductApiIssue {
       ...(message ? { message } : {}),
     };
   }
-  if (generalMessages.length > 0) {
+  if (generalMessages.length > 0 && (status === 400 || status === 409)) {
     return { kind: 'message', message: generalMessages.join(' ') };
   }
 
-  const errorMessage = typeof root?.message === 'string' ? root.message : undefined;
-  return {
-    kind: 'message',
-    message: errorMessage || 'Could not save the product. Please try again.',
-  };
+  return { kind: 'message', message: PRODUCT_SAVE_FALLBACK_ERROR };
 }
