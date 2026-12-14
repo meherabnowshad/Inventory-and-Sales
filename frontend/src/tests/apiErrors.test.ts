@@ -1,7 +1,59 @@
 import { describe, expect, it } from 'vitest';
-import { parseProductApiIssue } from '../utils/apiErrors';
+import { parseProductApiIssue, PRODUCT_SAVE_NETWORK_ERROR } from '../utils/apiErrors';
+
+const PRODUCT_SAVE_FALLBACK_ERROR = 'Could not save the product. Please try again.';
 
 describe('parseProductApiIssue', () => {
+  it('shows the network message for Axios errors without a response', () => {
+    expect(
+      parseProductApiIssue({
+        isAxiosError: true,
+        code: 'ERR_NETWORK',
+        message: 'Network Error',
+      }),
+    ).toEqual({ kind: 'message', message: PRODUCT_SAVE_NETWORK_ERROR });
+  });
+
+  it('shows the network message for Axios timeouts without a response', () => {
+    expect(
+      parseProductApiIssue({
+        isAxiosError: true,
+        code: 'ECONNABORTED',
+        message: 'timeout of 5000ms exceeded',
+      }),
+    ).toEqual({ kind: 'message', message: PRODUCT_SAVE_NETWORK_ERROR });
+  });
+
+  it('does not show raw Axios response errors for a 500', () => {
+    expect(
+      parseProductApiIssue({
+        isAxiosError: true,
+        message: 'Request failed with status code 500',
+        response: { status: 500, data: {} },
+      }),
+    ).toEqual({ kind: 'message', message: PRODUCT_SAVE_FALLBACK_ERROR });
+  });
+
+  it('shows general API messages for 400 and 409 responses', () => {
+    expect(
+      parseProductApiIssue({
+        response: { status: 400, data: { message: 'Invalid product data' } },
+      }),
+    ).toEqual({ kind: 'message', message: 'Invalid product data' });
+    expect(
+      parseProductApiIssue({
+        response: { status: 409, data: { message: 'This SKU is already in use.' } },
+      }),
+    ).toEqual({ kind: 'message', message: 'This SKU is already in use.' });
+  });
+
+  it('falls back for a plain Error without exposing its message', () => {
+    expect(parseProductApiIssue(new Error('boom'))).toEqual({
+      kind: 'message',
+      message: PRODUCT_SAVE_FALLBACK_ERROR,
+    });
+  });
+
   it('maps SKU_TAKEN to the SKU field', () => {
     expect(
       parseProductApiIssue({
