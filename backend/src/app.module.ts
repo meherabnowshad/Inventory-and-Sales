@@ -12,6 +12,7 @@ import { ProductsModule } from './products/products.module';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { UsersModule } from './users/users.module';
 import { SuppliersModule } from './suppliers/suppliers.module';
+import { CustomersModule } from './customers/customers.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { SuppliersModule } from './suppliers/suppliers.module';
     ProductsModule,
     UsersModule,
     SuppliersModule,
+    CustomersModule,
   ],
   providers: [
     {
