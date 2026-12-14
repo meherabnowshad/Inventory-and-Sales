@@ -8,6 +8,7 @@ import * as api from '../services/api';
 import type { CategoryItem } from '../services/api';
 import * as productsApi from '../services/products';
 import type { Product } from '../services/products';
+import { PRODUCT_SAVE_NETWORK_ERROR } from '../utils/apiErrors';
 
 const activeCategory: CategoryItem = {
   id: 4,
@@ -187,6 +188,23 @@ describe('EditProductPage (IMS-11.3)', () => {
 
     expect(await screen.findByText('A product with this SKU already exists')).toBeInTheDocument();
     expect(screen.getByLabelText(labels.sku)).toHaveValue('DUPLICATE');
+  });
+
+  it('keeps edited values and shows a clear message when the save has no response', async () => {
+    vi.mocked(productsApi.updateProduct).mockRejectedValue({
+      isAxiosError: true,
+      code: 'ERR_NETWORK',
+      message: 'Network Error',
+    });
+    renderEditPage();
+
+    fireEvent.change(await screen.findByLabelText(labels.name), {
+      target: { value: 'Changed name' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(PRODUCT_SAVE_NETWORK_ERROR);
+    expect(screen.getByLabelText(labels.name)).toHaveValue('Changed name');
   });
 
   it('offers the current inactive category but no other inactive categories', async () => {
