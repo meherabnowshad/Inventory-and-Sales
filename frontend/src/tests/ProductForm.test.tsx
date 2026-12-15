@@ -9,6 +9,7 @@ import * as api from '../services/api';
 import * as productsApi from '../services/products';
 import type { CategoryItem } from '../services/api';
 import type { Product } from '../services/products';
+import { PRODUCT_SAVE_NETWORK_ERROR } from '../utils/apiErrors';
 
 const activeCategory: CategoryItem = {
   id: 4,
@@ -344,13 +345,17 @@ describe('ProductForm (IMS-11.2)', () => {
   });
 
   it('keeps entered values and shows a general error banner when the API is unavailable', async () => {
-    const onSave = vi.fn().mockRejectedValue(new Error('Network Error'));
+    const onSave = vi.fn().mockRejectedValue({
+      isAxiosError: true,
+      code: 'ERR_NETWORK',
+      message: 'Network Error',
+    });
     renderProductForm(onSave);
     await fillValidForm();
 
     fireEvent.click(screen.getByRole('button', { name: 'Save product' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Network Error');
+    expect(await screen.findByRole('alert')).toHaveTextContent(PRODUCT_SAVE_NETWORK_ERROR);
     expect(screen.getByLabelText(fieldLabels.sku)).toHaveValue('KEY-12');
     expect(screen.getByLabelText(fieldLabels.name)).toHaveValue('Keyboard');
   });
