@@ -13,6 +13,7 @@ import { StaffPage } from './pages/StaffPage';
 import { NewProductPage } from './pages/NewProductPage';
 import { EditProductPage } from './pages/EditProductPage';
 import { SuppliersPage } from './pages/SuppliersPage';
+import { CustomersPage } from './pages/CustomersPage';
 
 export function App() {
   return (
@@ -58,6 +59,11 @@ export function App() {
               {/* IMS-15: suppliers for the roles that purchase (Administrator, Store Staff), as in the IMS-14 API */}
               <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
                 <Route path="suppliers" element={<SuppliersPage />} />
+              </Route>
+
+              {/* IMS-17: customers for Administrator and Sales Staff, as in the IMS-16 API */}
+              <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Sales Staff']} />}>
+                <Route path="customers" element={<CustomersPage />} />
               </Route>
 
               {/* Administrator & Sales Staff: Sales */}
