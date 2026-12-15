@@ -230,6 +230,34 @@ CREATE INDEX purchase_orders_status_date  ON purchase_orders (status, order_date
 
 Received once only (BR-03): the receive transaction locks the PO row and checks `status = 'ORDERED'` before changing anything.
 
+#### Purchase order status and totals (IMS-18 part 1)
+
+| Status      | Final |
+| ----------- | ----- |
+| `DRAFT`     | No    |
+| `ORDERED`   | No    |
+| `RECEIVED`  | Yes   |
+| `CANCELLED` | Yes   |
+
+| From      | To          | Allowed |
+| --------- | ----------- | ------- |
+| `DRAFT`   | `ORDERED`   | Yes     |
+| `DRAFT`   | `CANCELLED` | Yes     |
+| `ORDERED` | `RECEIVED`  | Yes     |
+| `ORDERED` | `CANCELLED` | Yes     |
+
+All other status changes, including same-status updates, are rejected.
+`purchase_orders_status_transition_guard()` enforces this
+with the `purchase_orders_status_transition_guard` `BEFORE UPDATE OF status` trigger; INSERTs
+remain unrestricted by this transition rule.
+
+`purchase_orders.total` always equals the sum of its lines' `line_total` values (zero with no
+lines). `purchase_orders_zero_total()` and its `BEFORE INSERT` trigger ignore a supplied total;
+`purchase_order_lines_recompute_total()` and its `AFTER INSERT OR UPDATE OR DELETE` trigger
+recompute totals for affected POs. After the migration backfill,
+`purchase_orders_total_guard()` and the `purchase_orders_total_guard` `BEFORE UPDATE OF total`
+trigger reject direct total changes while allowing updates nested from the line trigger.
+
 ---
 
 ### 2.8 `purchase_order_lines`

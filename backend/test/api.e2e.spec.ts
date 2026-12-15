@@ -260,6 +260,91 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(res.body.description).toBe('Updated by CI API test');
     });
 
+    it('rejects null name and isActive without changing the category', async () => {
+      const prisma = app.get(PrismaService);
+      const before = await prisma.category.findUniqueOrThrow({
+        where: { id: createdCategoryId },
+        select: { name: true, isActive: true, description: true },
+      });
+
+      const nullIsActive = await request(app.getHttpServer())
+        .patch(`/api/categories/${createdCategoryId}`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ isActive: null });
+      expect(nullIsActive.status).toBe(400);
+      expect(JSON.stringify(nullIsActive.body.message)).toContain('isActive');
+
+      const nullName = await request(app.getHttpServer())
+        .patch(`/api/categories/${createdCategoryId}`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ name: null });
+      expect(nullName.status).toBe(400);
+      expect(JSON.stringify(nullName.body.message)).toContain('name');
+
+      const after = await prisma.category.findUniqueOrThrow({
+        where: { id: createdCategoryId },
+        select: { name: true, isActive: true, description: true },
+      });
+      expect(after).toEqual(before);
+    });
+
+    it('PATCH /api/categories/:id clears the description when sent as null', async () => {
+      const res = await request(app.getHttpServer())
+        .patch(`/api/categories/${createdCategoryId}`)
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ description: null });
+
+      expect(res.status).toBe(200);
+      expect(res.body.description).toBeNull();
+    });
+
+    it.each(['GET', 'PATCH', 'DELETE'] as const)(
+      '%s /api/categories/:id validates 32-bit category ids',
+      async (method) => {
+        const send = (id: string, token?: string) => {
+          const path = `/api/categories/${id}`;
+          const agent = request(app.getHttpServer());
+          const test =
+            method === 'GET'
+              ? agent.get(path)
+              : method === 'PATCH'
+                ? agent.patch(path).send({})
+                : agent.delete(path);
+          return token ? test.set('Authorization', `Bearer ${token}`) : test;
+        };
+        const token = getRoleToken(UserRole.Administrator);
+
+        for (const id of ['2147483648', '9223372036854775807', '9007199254740991', '0']) {
+          const res = await send(id, token);
+          expect(res.status).toBe(400);
+          expect(res.body.message).toBe('id must be a whole number from 1 to 2147483647');
+        }
+
+        for (const id of ['2147483647', '99999999']) {
+          const res = await send(id, token);
+          expect(res.status).toBe(404);
+        }
+
+        const unauthenticated = await send('2147483648');
+        expect(unauthenticated.status).toBe(401);
+      },
+    );
+
+    it.each(['PATCH', 'DELETE'] as const)(
+      'Sales Staff gets 403 on %s /api/categories/2147483648 before id validation',
+      async (method) => {
+        const token = getRoleToken(UserRole.SalesStaff);
+        const path = '/api/categories/2147483648';
+        const req = request(app.getHttpServer());
+        const res =
+          method === 'PATCH'
+            ? await req.patch(path).set('Authorization', `Bearer ${token}`).send({})
+            : await req.delete(path).set('Authorization', `Bearer ${token}`);
+
+        expect(res.status).toBe(403);
+      },
+    );
+
     it('GET /api/categories/999999 returns 404 Not Found', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/categories/999999')
