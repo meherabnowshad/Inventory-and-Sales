@@ -25,7 +25,7 @@ export const REFRESH_COOKIE_NAME = 'refreshToken';
 export const REFRESH_COOKIE_OPTIONS = {
   httpOnly: true,
   secure: process.env.NODE_ENV === 'production',
-  sameSite: 'lax' as const,
+  sameSite: 'strict' as const,
   path: '/api/auth',
   maxAge: 8 * 60 * 60 * 1000, // 8 hours (matches SRS rotating refresh TTL)
 };
