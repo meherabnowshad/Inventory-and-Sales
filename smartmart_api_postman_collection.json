@@ -343,295 +343,240 @@
         }
       }
     },
-      {
-        "name": "15. List Customers (all, 20 per page) - IMS-16",
-        "request": {
-          "method": "GET",
-          "header": [],
-          "description": "FR-CUS-03. Administrator and Sales Staff only; Store Staff gets 403 and no token gets 401. Defaults: status=all, page=1, size=20 (max 100). Answers { items, page, size, total }. The Walk-in customer is in the list (isWalkIn true).",
-          "url": {
-            "raw": "http://localhost:5001/api/customers",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers"
-            ]
-          }
-        }
-      },
-      {
-        "name": "16. Search Customers by name or phone, active only (?q=0171&status=active) - IMS-16",
-        "request": {
-          "method": "GET",
-          "header": [],
-          "description": "q matches name or phone (part of the text). status is active, inactive or all.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers?q=0171&status=active",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers"
-            ],
-            "query": [
-              {
-                "key": "q",
-                "value": "0171"
-              },
-              {
-                "key": "status",
-                "value": "active"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "name": "17. List Customers Validation Error (?size=101 -> 400) - IMS-16",
-        "request": {
-          "method": "GET",
-          "header": [],
-          "description": "A bad page, size or status is a 400 that names the parameter.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers?size=101",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers"
-            ],
-            "query": [
-              {
-                "key": "size",
-                "value": "101"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "name": "18. Get Customer by id (Walk-in customer, id 3) - IMS-16",
-        "request": {
-          "method": "GET",
-          "header": [],
-          "description": "Answers the customer. An id that does not exist is 404; a bad id is 400. In the seeded data the Walk-in customer has id 3.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers/3",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers",
-              "3"
-            ]
-          }
-        }
-      },
-      {
-        "name": "19. Create Customer - IMS-16",
-        "event": [
-          {
-            "listen": "test",
-            "script": {
-              "exec": [
-                "var jsonData = pm.response.json();",
-                "if (jsonData.id) {",
-                "    pm.collectionVariables.set('customerId', jsonData.id);",
-                "    console.log('Saved customerId: ' + jsonData.id);",
-                "}"
-              ],
-              "type": "text/javascript"
-            }
-          }
-        ],
-        "request": {
-          "method": "POST",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "FR-CUS-01. Needs name and a phone of 11 digits starting 01. Email and address are optional. Answers 201 with the customer and saves its id in {{customerId}} for requests 21 to 23. A phone that is already used answers 409 PHONE_TAKEN with the existing customer (send this request twice to see it); change the phone to create another customer.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"name\": \"Postman Test Customer\",\n  \"phone\": \"01811000088\",\n  \"email\": \"postman.customer@example.com\",\n  \"address\": \"Dhanmondi, Dhaka\"\n}"
-          }
-        }
-      },
-      {
-        "name": "20. Create Customer Validation Error (phone 12345 -> 400) - IMS-16",
-        "request": {
-          "method": "POST",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "A missing name, a phone that is not 11 digits starting 01, or a wrong email is a 400 with the message for that field.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"name\": \"Postman Test Customer\",\n  \"phone\": \"12345\"\n}"
-          }
-        }
-      },
-      {
-        "name": "21. Edit Customer (only the changed fields) - IMS-16",
-        "request": {
-          "method": "PATCH",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "FR-CUS-02. Send only the fields to change. Needs {{customerId}} from request 19. An empty body is 400. email or address as null or blank clears it.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers/{{customerId}}",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers",
-              "{{customerId}}"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"address\": \"Uttara, Dhaka\"\n}"
-          }
-        }
-      },
-      {
-        "name": "22. Deactivate Customer (isActive false) - IMS-16",
-        "request": {
-          "method": "PATCH",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "FR-CUS-02. Marks the customer inactive. Needs {{customerId}} from request 19. There is no delete route.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers/{{customerId}}",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers",
-              "{{customerId}}"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"isActive\": false\n}"
-          }
-        }
-      },
-      {
-        "name": "23. Reactivate Customer (isActive true) - IMS-16",
-        "request": {
-          "method": "PATCH",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "FR-CUS-02. Makes the customer active again. Needs {{customerId}} from request 19.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers/{{customerId}}",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers",
-              "{{customerId}}"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"isActive\": true\n}"
-          }
-        }
-      },
-      {
-        "name": "24. Walk-in Customer Is Locked (PATCH id 3 -> 422) - IMS-16",
-        "request": {
-          "method": "PATCH",
-          "header": [
-            {
-              "key": "Content-Type",
-              "value": "application/json"
-            }
-          ],
-          "description": "The Walk-in customer cannot be edited, deactivated or reactivated: 422 with code WALK_IN_LOCKED.",
-          "url": {
-            "raw": "http://localhost:5001/api/customers/3",
-            "protocol": "http",
-            "host": [
-              "localhost"
-            ],
-            "port": "5001",
-            "path": [
-              "api",
-              "customers",
-              "3"
-            ]
-          },
-          "body": {
-            "mode": "raw",
-            "raw": "{\n  \"name\": \"Changed name\"\n}"
-          }
+    {
+      "name": "15. List Customers (all, 20 per page) - IMS-16",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "FR-CUS-03. Administrator and Sales Staff only; Store Staff gets 403 and no token gets 401. Defaults: status=all, page=1, size=20 (max 100). Answers { items, page, size, total }. The Walk-in customer is in the list (isWalkIn true).",
+        "url": {
+          "raw": "http://localhost:5001/api/customers",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers"]
         }
       }
+    },
+    {
+      "name": "16. Search Customers by name or phone, active only (?q=0171&status=active) - IMS-16",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "q matches name or phone (part of the text). status is active, inactive or all.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers?q=0171&status=active",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers"],
+          "query": [
+            {
+              "key": "q",
+              "value": "0171"
+            },
+            {
+              "key": "status",
+              "value": "active"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "17. List Customers Validation Error (?size=101 -> 400) - IMS-16",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "A bad page, size or status is a 400 that names the parameter.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers?size=101",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers"],
+          "query": [
+            {
+              "key": "size",
+              "value": "101"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "18. Get Customer by id (Walk-in customer, id 3) - IMS-16",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Answers the customer. An id that does not exist is 404; a bad id is 400. In the seeded data the Walk-in customer has id 3.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers/3",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers", "3"]
+        }
+      }
+    },
+    {
+      "name": "19. Create Customer - IMS-16",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "var jsonData = pm.response.json();",
+              "if (jsonData.id) {",
+              "    pm.collectionVariables.set('customerId', jsonData.id);",
+              "    console.log('Saved customerId: ' + jsonData.id);",
+              "}"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "FR-CUS-01. Needs name and a phone of 11 digits starting 01. Email and address are optional. Answers 201 with the customer and saves its id in {{customerId}} for requests 21 to 23. A phone that is already used answers 409 PHONE_TAKEN with the existing customer (send this request twice to see it); change the phone to create another customer.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Test Customer\",\n  \"phone\": \"01811000088\",\n  \"email\": \"postman.customer@example.com\",\n  \"address\": \"Dhanmondi, Dhaka\"\n}"
+        }
+      }
+    },
+    {
+      "name": "20. Create Customer Validation Error (phone 12345 -> 400) - IMS-16",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "A missing name, a phone that is not 11 digits starting 01, or a wrong email is a 400 with the message for that field.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Postman Test Customer\",\n  \"phone\": \"12345\"\n}"
+        }
+      }
+    },
+    {
+      "name": "21. Edit Customer (only the changed fields) - IMS-16",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "FR-CUS-02. Send only the fields to change. Needs {{customerId}} from request 19. An empty body is 400. email or address as null or blank clears it.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers/{{customerId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers", "{{customerId}}"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"address\": \"Uttara, Dhaka\"\n}"
+        }
+      }
+    },
+    {
+      "name": "22. Deactivate Customer (isActive false) - IMS-16",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "FR-CUS-02. Marks the customer inactive. Needs {{customerId}} from request 19. There is no delete route.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers/{{customerId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers", "{{customerId}}"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isActive\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "23. Reactivate Customer (isActive true) - IMS-16",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "FR-CUS-02. Makes the customer active again. Needs {{customerId}} from request 19.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers/{{customerId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers", "{{customerId}}"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"isActive\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "24. Walk-in Customer Is Locked (PATCH id 3 -> 422) - IMS-16",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "description": "The Walk-in customer cannot be edited, deactivated or reactivated: 422 with code WALK_IN_LOCKED.",
+        "url": {
+          "raw": "http://localhost:5001/api/customers/3",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "customers", "3"]
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Changed name\"\n}"
+        }
+      }
+    }
   ]
 }
