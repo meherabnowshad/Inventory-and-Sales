@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Body,
+  Header,
   Headers,
   Req,
   Res,
@@ -43,6 +44,7 @@ export class AuthController {
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
   async login(
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) res?: Response,
@@ -63,6 +65,7 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
   async refresh(
     @Body() refreshDto?: RefreshDto,
     @Headers('authorization') authHeader?: string,

@@ -306,12 +306,23 @@ describe('AuthController (IMS-05.1, IMS-05.2, IMS-05.3 | FR-AUTH-01, FR-AUTH-02,
     });
   });
 
-  describe('REFRESH_COOKIE_OPTIONS (NFR-SEC-06)', () => {
+  describe('REFRESH_COOKIE_OPTIONS & Cache-Control (NFR-SEC-06)', () => {
     it('sets HttpOnly and SameSite=Strict on the refresh token cookie', () => {
       expect(REFRESH_COOKIE_OPTIONS).toMatchObject({
         httpOnly: true,
         sameSite: 'strict',
         path: '/api/auth',
+      });
+    });
+
+    it('sets Cache-Control: no-store on login and refresh responses', () => {
+      expect(Reflect.getMetadata('__headers__', AuthController.prototype.login)).toContainEqual({
+        name: 'Cache-Control',
+        value: 'no-store',
+      });
+      expect(Reflect.getMetadata('__headers__', AuthController.prototype.refresh)).toContainEqual({
+        name: 'Cache-Control',
+        value: 'no-store',
       });
     });
   });
