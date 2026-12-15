@@ -10,6 +10,7 @@ import {
   Users,
   PlusCircle,
   Truck,
+  Contact,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -53,6 +54,12 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     to: '/suppliers',
     icon: Truck,
     allowedRoles: ['Administrator', 'Store Staff'],
+  },
+  {
+    label: 'Customers',
+    to: '/customers',
+    icon: Contact,
+    allowedRoles: ['Administrator', 'Sales Staff'],
   },
   {
     label: 'Staff',
