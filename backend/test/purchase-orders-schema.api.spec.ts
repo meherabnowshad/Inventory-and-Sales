@@ -42,6 +42,7 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
   let prisma: PrismaService;
   let adminId: bigint;
   let supplierId: bigint;
+  let alternateSupplierId: bigint;
   let categoryId: number;
   let productIds: bigint[] = [];
 
@@ -64,6 +65,18 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       caughtMessage = errorMessage(error);
     }
     expect(caughtMessage).toContain(message);
+  };
+
+  const expectPoNumberConstraintError = async (operation: () => Promise<unknown>) => {
+    let caughtMessage: string | undefined;
+    try {
+      await operation();
+    } catch (error) {
+      caughtMessage = errorMessage(error);
+    }
+    expect(caughtMessage).toMatch(
+      /purchase_orders_po_number_not_blank|check constraint|check_violation|23514/i,
+    );
   };
 
   const addLine = async (poId: bigint, productId: bigint, quantity: number, unitCost: string) => {
@@ -98,6 +111,36 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       WHERE "id" = ${poId}
     `;
     return rows[0].status;
+  };
+
+  const headerSnapshot = async (poId: bigint) => {
+    const rows = await prisma.$queryRaw<
+      {
+        supplier_id: string;
+        order_date: string;
+        expected_date: string | null;
+        po_number: string;
+        status: PurchaseOrderStatus;
+      }[]
+    >`
+      SELECT "supplier_id"::text AS "supplier_id",
+             "order_date"::text AS "order_date",
+             "expected_date"::text AS "expected_date",
+             "po_number"::text AS "po_number",
+             "status"
+      FROM "purchase_orders"
+      WHERE "id" = ${poId}
+    `;
+    return rows[0];
+  };
+
+  const purchaseOrderSnapshot = async (poId: bigint): Promise<unknown> => {
+    const rows = await prisma.$queryRaw<{ snapshot: unknown }[]>`
+      SELECT to_jsonb(po) AS "snapshot"
+      FROM "purchase_orders" AS po
+      WHERE po."id" = ${poId}
+    `;
+    return rows[0].snapshot;
   };
 
   const updateStatus = async (poId: bigint, from: PurchaseOrderStatus, to: PurchaseOrderStatus) => {
@@ -221,6 +264,14 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       },
     });
     supplierId = supplier.id;
+    const alternateSupplier = await prisma.supplier.create({
+      data: {
+        name: `${PREFIX} alternate supplier`,
+        phone: `019${phoneSuffix}`,
+        createdBy: adminId,
+      },
+    });
+    alternateSupplierId = alternateSupplier.id;
 
     for (let index = 1; index <= 8; index += 1) {
       const product = await prisma.product.create({
@@ -552,6 +603,142 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       }
     }
   });
+
+  it.each(['ORDERED', 'RECEIVED', 'CANCELLED'] as const)(
+    'rejects changes to every header field while a purchase order is %s',
+    async (status) => {
+      const poId = await createPurchaseOrder(status);
+      const before = await purchaseOrderSnapshot(poId);
+      const updates = [
+        {
+          field: 'supplier_id',
+          run: () => prisma.$executeRaw`
+            UPDATE "purchase_orders"
+            SET "supplier_id" = ${alternateSupplierId}
+            WHERE "id" = ${poId}
+          `,
+        },
+        {
+          field: 'order_date',
+          run: () => prisma.$executeRaw`
+            UPDATE "purchase_orders"
+            SET "order_date" = "order_date" + 1
+            WHERE "id" = ${poId}
+          `,
+        },
+        {
+          field: 'expected_date',
+          run: () => prisma.$executeRaw`
+            UPDATE "purchase_orders"
+            SET "expected_date" = CURRENT_DATE + 1
+            WHERE "id" = ${poId}
+          `,
+        },
+        {
+          field: 'po_number',
+          run: () => prisma.$executeRaw`
+            UPDATE "purchase_orders"
+            SET "po_number" = ${nextPoNumber()}::char(14)
+            WHERE "id" = ${poId}
+          `,
+        },
+      ];
+
+      for (const update of updates) {
+        await expectDatabaseError(
+          update.run,
+          'Purchase order header fields can only be changed while the order is DRAFT',
+        );
+        expect(await purchaseOrderSnapshot(poId), update.field).toEqual(before);
+      }
+    },
+  );
+
+  it('allows same-value header updates on a non-DRAFT order', async () => {
+    const poId = await createPurchaseOrder('ORDERED');
+    const before = await headerSnapshot(poId);
+
+    await prisma.$executeRaw`
+      UPDATE "purchase_orders"
+      SET "order_date" = "order_date"
+      WHERE "id" = ${poId}
+    `;
+
+    expect(await headerSnapshot(poId)).toEqual(before);
+  });
+
+  it('allows DRAFT orders to change all header fields', async () => {
+    const poId = await createDraftPurchaseOrder();
+    const newPoNumber = nextPoNumber();
+    const before = await headerSnapshot(poId);
+
+    await prisma.$executeRaw`
+      UPDATE "purchase_orders"
+      SET "supplier_id" = ${alternateSupplierId},
+          "order_date" = "order_date" + 1,
+          "expected_date" = CURRENT_DATE + 2,
+          "po_number" = ${newPoNumber}::char(14)
+      WHERE "id" = ${poId}
+    `;
+
+    const updated = await headerSnapshot(poId);
+    expect(updated.supplier_id).toBe(alternateSupplierId.toString());
+    expect(updated.order_date).not.toBe(before.order_date);
+    expect(updated.expected_date).not.toBeNull();
+    expect(updated.expected_date).not.toBe(before.expected_date);
+    expect(updated.po_number).toBe(newPoNumber);
+    expect(updated.po_number).not.toBe(before.po_number);
+    expect(updated.status).toBe('DRAFT');
+  });
+
+  it('allows a DRAFT header update with transition to ORDERED, then locks the header', async () => {
+    const poId = await createDraftPurchaseOrder();
+
+    await prisma.$executeRaw`
+      UPDATE "purchase_orders"
+      SET "expected_date" = CURRENT_DATE + 2,
+          "status" = 'ORDERED'
+      WHERE "id" = ${poId}
+    `;
+
+    expect(await statusOf(poId)).toBe('ORDERED');
+    const before = await purchaseOrderSnapshot(poId);
+    expect((await headerSnapshot(poId)).expected_date).not.toBeNull();
+    await expectDatabaseError(
+      () => prisma.$executeRaw`
+        UPDATE "purchase_orders"
+        SET "expected_date" = "expected_date" + 1
+        WHERE "id" = ${poId}
+      `,
+      'Purchase order header fields can only be changed while the order is DRAFT',
+    );
+    expect(await purchaseOrderSnapshot(poId)).toEqual(before);
+  });
+
+  it.each(['', ' '.repeat(14)])(
+    'rejects a blank po_number (%s) on INSERT and DRAFT UPDATE',
+    async (blankPoNumber) => {
+      await expectPoNumberConstraintError(
+        () => prisma.$executeRaw`
+          INSERT INTO "purchase_orders"
+            ("po_number", "supplier_id", "status", "order_date", "created_by")
+          VALUES
+            (${blankPoNumber}::char(14), ${supplierId}, 'DRAFT', CURRENT_DATE, ${adminId})
+        `,
+      );
+
+      const poId = await createDraftPurchaseOrder();
+      const before = await purchaseOrderSnapshot(poId);
+      await expectPoNumberConstraintError(
+        () => prisma.$executeRaw`
+          UPDATE "purchase_orders"
+          SET "po_number" = ${blankPoNumber}::char(14)
+          WHERE "id" = ${poId}
+        `,
+      );
+      expect(await purchaseOrderSnapshot(poId)).toEqual(before);
+    },
+  );
 
   it('allows exactly one of two concurrent ORDERED to RECEIVED updates', async () => {
     const poId = await createPurchaseOrder('ORDERED');
