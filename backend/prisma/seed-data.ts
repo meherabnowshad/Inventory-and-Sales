@@ -3,8 +3,9 @@
 // (admin "sadia", sales staff "rafi", store staff "mitu", product KB-K120).
 //
 // Safe to run any number of times: every INSERT either does nothing when the
-// row already exists (ON CONFLICT DO NOTHING / WHERE NOT EXISTS) or is skipped
-// as a whole (the two opening purchase orders). Nothing is ever updated or deleted.
+// row already exists (ON CONFLICT DO NOTHING / WHERE NOT EXISTS) or skips an
+// opening purchase order that already exists. Existing rows are never changed
+// or deleted.
 //
 // Opening stock goes through the real stock path (SRS engineering spec 1.1):
 // received purchase order -> products.stock_qty updated -> one stock_movements
@@ -490,15 +491,15 @@ export async function runSeed(db: Db, options: SeedOptions): Promise<Record<stri
     admin,
   );
 
-  // 7. Opening stock: received purchase orders, written through the stock ledger
+  // 7. Opening stock: create each PO as DRAFT, add lines, then receive it through
+  // the stock ledger. Existing orders are skipped so their lines are never written again.
   for (const order of OPENING_ORDERS) {
     const total = cents(order.lines.reduce((sum, l) => sum + l.qty * l.costCents, 0));
     const created = await db.$queryRawUnsafe<{ id: string }[]>(
       `INSERT INTO purchase_orders
-         (po_number, supplier_id, status, order_date, expected_date, total,
-          received_by, received_at, created_by)
-       SELECT $1::char(14), s.id, 'RECEIVED', DATE '2026-11-02', DATE '2026-11-03', $2::numeric,
-              $3::bigint, TIMESTAMPTZ '2026-11-03 10:00:00+06', $3::bigint
+         (po_number, supplier_id, status, order_date, expected_date, total, created_by)
+       SELECT $1::char(14), s.id, 'DRAFT', DATE '2026-11-02', DATE '2026-11-03', $2::numeric,
+              $3::bigint
          FROM suppliers s WHERE s.name = $4::varchar
        ON CONFLICT (po_number) DO NOTHING
        RETURNING id::text AS id`,
@@ -548,6 +549,20 @@ export async function runSeed(db: Db, options: SeedOptions): Promise<Record<stri
         storeStaff,
       );
     }
+
+    await db.$executeRawUnsafe(
+      `UPDATE purchase_orders SET status = 'ORDERED' WHERE id = $1::bigint`,
+      poId,
+    );
+    await db.$executeRawUnsafe(
+      `UPDATE purchase_orders
+          SET status = 'RECEIVED',
+              received_by = $2::bigint,
+              received_at = TIMESTAMPTZ '2026-11-03 10:00:00+06'
+        WHERE id = $1::bigint`,
+      poId,
+      storeStaff,
+    );
     log(`  ${order.poNumber} received: ${order.lines.length} lines into stock`);
   }
 
