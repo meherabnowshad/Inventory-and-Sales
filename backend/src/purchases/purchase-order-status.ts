@@ -27,7 +27,7 @@ export const assertTransition = (from: string, to: string): void => {
   const allowed = allowedNextStatuses(from);
   if (!allowed.some((status) => status === to)) {
     throw new ConflictException({
-      code: 'INVALID_PO_TRANSITION',
+      code: 'INVALID_TRANSITION',
       message: `Cannot transition purchase order from ${from} to ${to}`,
       from,
       to,
