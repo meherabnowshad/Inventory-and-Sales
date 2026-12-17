@@ -45,15 +45,15 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
   let categoryId: number;
   let productIds: bigint[] = [];
 
-  const runId = randomBytes(5).readUIntBE(0, 5).toString(36).toUpperCase().padStart(8, '0');
+  const runId = randomBytes(3).readUIntBE(0, 3).toString(36).toUpperCase().padStart(5, '0');
   const PREFIX = `IMS18${runId}`;
   let poNumberCounter = 0;
 
   const nextPoNumber = () => {
-    if (poNumberCounter >= 36) {
+    if (poNumberCounter >= 36 ** 4) {
       throw new Error('IMS-18 test fixture PO number capacity exceeded');
     }
-    return `${PREFIX}${(poNumberCounter++).toString(36).toUpperCase()}`;
+    return `${PREFIX}${(poNumberCounter++).toString(36).toUpperCase().padStart(4, '0')}`;
   };
 
   const expectDatabaseError = async (operation: () => Promise<unknown>, message: string) => {
@@ -64,23 +64,6 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       caughtMessage = errorMessage(error);
     }
     expect(caughtMessage).toContain(message);
-  };
-
-  const createPurchaseOrder = async (
-    status: PurchaseOrderStatus = 'DRAFT',
-    suppliedTotal = '0',
-  ): Promise<bigint> => {
-    const received = status === 'RECEIVED';
-    const rows = await prisma.$queryRaw<{ id: bigint }[]>`
-      INSERT INTO "purchase_orders"
-        ("po_number", "supplier_id", "status", "order_date", "total",
-         "received_by", "received_at", "created_by")
-      VALUES
-        (${nextPoNumber()}, ${supplierId}, ${status}, CURRENT_DATE, ${suppliedTotal}::numeric,
-         ${received ? adminId : null}, ${received ? new Date() : null}::timestamptz, ${adminId})
-      RETURNING "id"
-    `;
-    return rows[0].id;
   };
 
   const addLine = async (poId: bigint, productId: bigint, quantity: number, unitCost: string) => {
@@ -139,6 +122,73 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
     }
   };
 
+  const transitionFromDraft = async (poId: bigint, status: PurchaseOrderStatus) => {
+    if (status === 'ORDERED' || status === 'RECEIVED') {
+      await updateStatus(poId, 'DRAFT', 'ORDERED');
+      if (status === 'RECEIVED') {
+        await updateStatus(poId, 'ORDERED', 'RECEIVED');
+      }
+    } else if (status === 'CANCELLED') {
+      await updateStatus(poId, 'DRAFT', 'CANCELLED');
+    }
+  };
+
+  const createDraftPurchaseOrder = async (suppliedTotal = '0'): Promise<bigint> => {
+    const rows = await prisma.$queryRaw<{ id: bigint }[]>`
+      INSERT INTO "purchase_orders"
+        ("po_number", "supplier_id", "status", "order_date", "total",
+         "received_by", "received_at", "created_by")
+      VALUES
+        (${nextPoNumber()}, ${supplierId}, 'DRAFT', CURRENT_DATE, ${suppliedTotal}::numeric,
+         NULL, NULL, ${adminId})
+      RETURNING "id"
+    `;
+    return rows[0].id;
+  };
+
+  const createPurchaseOrder = async (
+    status: PurchaseOrderStatus = 'DRAFT',
+    suppliedTotal = '0',
+  ): Promise<bigint> => {
+    const poId = await createDraftPurchaseOrder(suppliedTotal);
+    await transitionFromDraft(poId, status);
+    return poId;
+  };
+
+  const createPurchaseOrderWithLines = async (
+    status: PurchaseOrderStatus,
+    lines: { productId: bigint; quantity: number; unitCost: string }[],
+  ): Promise<bigint> => {
+    const poId = await createDraftPurchaseOrder();
+    for (const line of lines) {
+      await addLine(poId, line.productId, line.quantity, line.unitCost);
+    }
+    await transitionFromDraft(poId, status);
+    return poId;
+  };
+
+  const lineSnapshots = async (poId: bigint) =>
+    prisma.$queryRaw<{ id: bigint; product_id: bigint; quantity: number; unit_cost: string }[]>`
+      SELECT "id", "product_id", "quantity", "unit_cost"::text AS "unit_cost"
+      FROM "purchase_order_lines"
+      WHERE "po_id" = ${poId}
+      ORDER BY "product_id"
+    `;
+
+  const totalMatchesLines = async (poId: bigint): Promise<boolean> => {
+    const rows = await prisma.$queryRaw<{ matches: boolean }[]>`
+      SELECT po."total" = COALESCE(
+        (SELECT SUM(pol."line_total")
+         FROM "purchase_order_lines" pol
+         WHERE pol."po_id" = po."id"),
+        0
+      ) AS "matches"
+      FROM "purchase_orders" po
+      WHERE po."id" = ${poId}
+    `;
+    return rows[0].matches;
+  };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -172,7 +222,7 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
     });
     supplierId = supplier.id;
 
-    for (let index = 1; index <= 3; index += 1) {
+    for (let index = 1; index <= 8; index += 1) {
       const product = await prisma.product.create({
         data: {
           sku: `${PREFIX}-P${index}`,
@@ -252,6 +302,7 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
         {
           purchase_orders: number;
           purchase_order_lines: number;
+          stock_movements: number;
           products: number;
           categories: number;
           suppliers: number;
@@ -263,6 +314,12 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
           (SELECT count(*)::int FROM "purchase_order_lines" pol
            JOIN "purchase_orders" po ON po."id" = pol."po_id"
            WHERE po."po_number" LIKE ${`${PREFIX}%`}) AS "purchase_order_lines",
+          (SELECT count(*)::int FROM "stock_movements" sm
+           LEFT JOIN "products" p ON p."id" = sm."product_id"
+           WHERE p."sku" LIKE ${`${PREFIX}%`}
+              OR (sm."ref_type" = 'PURCHASE_ORDER' AND sm."ref_id" IN
+                  (SELECT "id" FROM "purchase_orders"
+                   WHERE "po_number" LIKE ${`${PREFIX}%`}))) AS "stock_movements",
           (SELECT count(*)::int FROM "products" WHERE "sku" LIKE ${`${PREFIX}%`}) AS "products",
           (SELECT count(*)::int FROM "categories" WHERE "name" LIKE ${`${PREFIX}%`}) AS "categories",
           (SELECT count(*)::int FROM "suppliers" WHERE "name" LIKE ${`${PREFIX}%`}) AS "suppliers"
@@ -270,6 +327,7 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
       expect(remaining[0]).toEqual({
         purchase_orders: 0,
         purchase_order_lines: 0,
+        stock_movements: 0,
         products: 0,
         categories: 0,
         suppliers: 0,
@@ -323,6 +381,53 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
     expect(await storedTotal(poId)).toBe('0.00');
   });
 
+  it.each(['ORDERED', 'RECEIVED', 'CANCELLED'] as const)(
+    'rejects line changes while a purchase order is %s without changing its total or lines',
+    async (status) => {
+      const poId = await createPurchaseOrderWithLines(status, [
+        { productId: productIds[0], quantity: 2, unitCost: '35.00' },
+      ]);
+      const beforeLines = await lineSnapshots(poId);
+      const beforeTotal = await storedTotal(poId);
+      const lineId = beforeLines[0].id;
+
+      const expectUnchanged = async () => {
+        expect(await storedTotal(poId)).toBe(beforeTotal);
+        expect(await lineSnapshots(poId)).toEqual(beforeLines);
+      };
+
+      await expectDatabaseError(
+        () => addLine(poId, productIds[1], 3, '20.00'),
+        'Purchase order lines can only be changed while the order is DRAFT',
+      );
+      await expectUnchanged();
+
+      await expectDatabaseError(
+        () =>
+          prisma.$executeRaw`
+            UPDATE "purchase_order_lines" SET "quantity" = 9 WHERE "id" = ${lineId}
+          `,
+        'Purchase order lines can only be changed while the order is DRAFT',
+      );
+      await expectUnchanged();
+
+      await expectDatabaseError(
+        () =>
+          prisma.$executeRaw`
+            UPDATE "purchase_order_lines" SET "unit_cost" = 99 WHERE "id" = ${lineId}
+          `,
+        'Purchase order lines can only be changed while the order is DRAFT',
+      );
+      await expectUnchanged();
+
+      await expectDatabaseError(
+        () => prisma.$executeRaw`DELETE FROM "purchase_order_lines" WHERE "id" = ${lineId}`,
+        'Purchase order lines can only be changed while the order is DRAFT',
+      );
+      await expectUnchanged();
+    },
+  );
+
   it('recomputes both purchase-order totals when a line moves between orders', async () => {
     const fromPoId = await createPurchaseOrder();
     const toPoId = await createPurchaseOrder();
@@ -339,6 +444,58 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
 
     expect(await storedTotal(fromPoId)).toBe('0.00');
     expect(await storedTotal(toPoId)).toBe('110.00');
+  });
+
+  it('rejects moving a line from DRAFT to ORDERED and preserves both totals', async () => {
+    const fromPoId = await createPurchaseOrderWithLines('DRAFT', [
+      { productId: productIds[0], quantity: 2, unitCost: '10.00' },
+    ]);
+    const toPoId = await createPurchaseOrderWithLines('ORDERED', [
+      { productId: productIds[1], quantity: 3, unitCost: '30.00' },
+    ]);
+    const line = await prisma.$queryRaw<{ id: bigint }[]>`
+      SELECT "id" FROM "purchase_order_lines"
+      WHERE "po_id" = ${fromPoId} AND "product_id" = ${productIds[0]}
+    `;
+    const fromTotal = await storedTotal(fromPoId);
+    const toTotal = await storedTotal(toPoId);
+
+    await expectDatabaseError(
+      () =>
+        prisma.$executeRaw`
+          UPDATE "purchase_order_lines" SET "po_id" = ${toPoId} WHERE "id" = ${line[0].id}
+        `,
+      'Purchase order lines can only be changed while the order is DRAFT',
+    );
+
+    expect(await storedTotal(fromPoId)).toBe(fromTotal);
+    expect(await storedTotal(toPoId)).toBe(toTotal);
+  });
+
+  it('rejects moving a line from ORDERED to DRAFT and preserves both totals', async () => {
+    const fromPoId = await createPurchaseOrderWithLines('ORDERED', [
+      { productId: productIds[0], quantity: 2, unitCost: '10.00' },
+    ]);
+    const toPoId = await createPurchaseOrderWithLines('DRAFT', [
+      { productId: productIds[1], quantity: 3, unitCost: '30.00' },
+    ]);
+    const line = await prisma.$queryRaw<{ id: bigint }[]>`
+      SELECT "id" FROM "purchase_order_lines"
+      WHERE "po_id" = ${fromPoId} AND "product_id" = ${productIds[0]}
+    `;
+    const fromTotal = await storedTotal(fromPoId);
+    const toTotal = await storedTotal(toPoId);
+
+    await expectDatabaseError(
+      () =>
+        prisma.$executeRaw`
+          UPDATE "purchase_order_lines" SET "po_id" = ${toPoId} WHERE "id" = ${line[0].id}
+        `,
+      'Purchase order lines can only be changed while the order is DRAFT',
+    );
+
+    expect(await storedTotal(fromPoId)).toBe(fromTotal);
+    expect(await storedTotal(toPoId)).toBe(toTotal);
   });
 
   it('rejects a duplicate product line and leaves the purchase-order total unchanged', async () => {
@@ -429,10 +586,116 @@ describe('Purchase order database rules (IMS-18 part 3)', () => {
     }
   });
 
+  it('serializes eight concurrent line inserts on one DRAFT purchase order for three rounds', async () => {
+    const concurrentProductIds = productIds.slice(0, 8);
+
+    for (let round = 0; round < 3; round += 1) {
+      const poId = await createDraftPurchaseOrder();
+      const connections = concurrentProductIds.map(() => new PrismaClient());
+
+      try {
+        await Promise.all(connections.map((connection) => connection.$connect()));
+        const results = await Promise.allSettled(
+          connections.map(
+            (connection, index) => connection.$executeRaw`
+              INSERT INTO "purchase_order_lines" ("po_id", "product_id", "quantity", "unit_cost")
+              VALUES (
+                ${poId}, ${concurrentProductIds[index]}, ${index + 1}, ${(index + 10).toFixed(2)}::numeric
+              )
+            `,
+          ),
+        );
+        const failures = results.filter(
+          (result): result is PromiseRejectedResult => result.status === 'rejected',
+        );
+
+        for (const failure of failures) {
+          const message = errorMessage(failure.reason);
+          expect(message.toLowerCase()).not.toContain('deadlock');
+          expect(message).not.toContain('40P01');
+        }
+        expect(failures).toEqual([]);
+        expect(await lineCount(poId)).toBe(8);
+        expect(await totalMatchesLines(poId)).toBe(true);
+      } finally {
+        await Promise.all(connections.map((connection) => connection.$disconnect()));
+      }
+    }
+  });
+
+  it('keeps a concurrent DRAFT line insert and ORDERED transition consistent for five rounds', async () => {
+    for (let round = 0; round < 5; round += 1) {
+      const poId = await createDraftPurchaseOrder();
+      const insertConnection = new PrismaClient();
+      const statusConnection = new PrismaClient();
+
+      try {
+        await Promise.all([insertConnection.$connect(), statusConnection.$connect()]);
+        const results = await Promise.allSettled([
+          insertConnection.$executeRaw`
+            INSERT INTO "purchase_order_lines" ("po_id", "product_id", "quantity", "unit_cost")
+            VALUES (${poId}, ${productIds[round]}, 2, 45.00)
+          `,
+          statusConnection.$executeRaw`
+            UPDATE "purchase_orders" SET "status" = 'ORDERED' WHERE "id" = ${poId}
+          `,
+        ]);
+
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            const message = errorMessage(result.reason);
+            expect(message.toLowerCase()).not.toContain('deadlock');
+            expect(message).not.toContain('40P01');
+          }
+        }
+        expect(results[1].status).toBe('fulfilled');
+        if (results[0].status === 'rejected') {
+          expect(errorMessage(results[0].reason)).toContain(
+            'Purchase order lines can only be changed while the order is DRAFT',
+          );
+        }
+
+        expect(await statusOf(poId)).toBe('ORDERED');
+        const lines = await lineSnapshots(poId);
+        expect(lines.length).toBeLessThanOrEqual(1);
+        if (lines.length === 1) {
+          expect(lines[0].product_id).toBe(productIds[round]);
+          expect(lines[0].quantity).toBe(2);
+        }
+        expect(await totalMatchesLines(poId)).toBe(true);
+
+        const beforeTotal = await storedTotal(poId);
+        await expectDatabaseError(
+          () => addLine(poId, productIds[7], 1, '12.00'),
+          'Purchase order lines can only be changed while the order is DRAFT',
+        );
+        expect(await storedTotal(poId)).toBe(beforeTotal);
+        expect(await lineSnapshots(poId)).toEqual(lines);
+      } finally {
+        await Promise.all([insertConnection.$disconnect(), statusConnection.$disconnect()]);
+      }
+    }
+  });
+
   it('deletes a purchase order and its lines through the database cascade', async () => {
     const poId = await createPurchaseOrder();
     await addLine(poId, productIds[0], 2, '35.00');
     await addLine(poId, productIds[1], 3, '50.00');
+
+    await prisma.$executeRaw`DELETE FROM "purchase_orders" WHERE "id" = ${poId}`;
+
+    expect(await lineCount(poId)).toBe(0);
+    const remaining = await prisma.$queryRaw<{ count: number }[]>`
+      SELECT count(*)::int AS "count" FROM "purchase_orders" WHERE "id" = ${poId}
+    `;
+    expect(remaining[0].count).toBe(0);
+  });
+
+  it('deletes an ORDERED purchase order and its lines through the database cascade', async () => {
+    const poId = await createPurchaseOrderWithLines('ORDERED', [
+      { productId: productIds[0], quantity: 2, unitCost: '35.00' },
+      { productId: productIds[1], quantity: 3, unitCost: '50.00' },
+    ]);
 
     await prisma.$executeRaw`DELETE FROM "purchase_orders" WHERE "id" = ${poId}`;
 

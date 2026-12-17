@@ -277,6 +277,10 @@ ALTER TABLE purchase_order_lines
 CREATE INDEX po_lines_product_idx ON purchase_order_lines (product_id);
 ```
 
+`purchase_order_lines_status_guard()` and its `purchase_order_lines_status_guard`
+`BEFORE INSERT OR UPDATE OR DELETE` trigger allow line changes only while the PO is `DRAFT`.
+The trigger locks affected PO rows first, in ID order; deleting a whole PO still cascades to its lines.
+
 ---
 
 ### 2.9 `sales_invoices`
