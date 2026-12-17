@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 // How long a success message stays before it hides itself
-export const NOTICE_TIMEOUT_MS = 4000;
+export const NOTICE_TIMEOUT_MS = 5000;
 
 // Success message shown at the top of a page after an action (save, deactivate, ...).
 // It hides itself after NOTICE_TIMEOUT_MS; every showNotice call starts the time again, even with
