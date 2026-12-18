@@ -58,32 +58,41 @@ export class CustomersService {
     }
     // Escape \ % _ so they are searched as normal characters, not as wildcards
     const searchTerm = query.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
-    const where: Prisma.CustomerWhereInput = {
-      ...(query.status === 'active'
-        ? { isActive: true }
-        : query.status === 'inactive'
-          ? { isActive: false }
-          : {}),
-      ...(searchTerm
-        ? {
-            OR: [
-              { name: { contains: searchTerm, mode: 'insensitive' as const } },
-              { phone: { contains: searchTerm } },
-            ],
-          }
-        : {}),
-    };
+    const conditions: Prisma.Sql[] = [];
+    if (query.status === 'active') conditions.push(Prisma.sql`is_active = ${true}`);
+    if (query.status === 'inactive') conditions.push(Prisma.sql`is_active = ${false}`);
+    if (searchTerm) {
+      const like = `%${searchTerm}%`;
+      conditions.push(Prisma.sql`(name ILIKE ${like} OR phone LIKE ${like})`);
+    }
+    const whereSql = conditions.length
+      ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+      : Prisma.empty;
+    // Walk-in first on every sort. LOWER(name) so "alam" and "Alam" sit together on any database collation
+    const orderSql =
+      query.sort === 'newest'
+        ? Prisma.sql`is_walk_in DESC, created_at DESC, id DESC`
+        : Prisma.sql`is_walk_in DESC, LOWER(name) ASC, id ASC`;
 
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.customer.findMany({
-        where,
-        select: CUSTOMER_SELECT,
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip,
-        take: size,
-      }),
-      this.prisma.customer.count({ where }),
+    const [idRows, countRows] = await this.prisma.$transaction([
+      this.prisma.$queryRaw<{ id: bigint }[]>(
+        Prisma.sql`SELECT id FROM customers ${whereSql} ORDER BY ${orderSql} LIMIT ${size} OFFSET ${skip}`,
+      ),
+      this.prisma.$queryRaw<{ total: number }[]>(
+        Prisma.sql`SELECT COUNT(*)::int AS total FROM customers ${whereSql}`,
+      ),
     ]);
+    const ids = idRows.map((row) => row.id);
+    const rows = ids.length
+      ? await this.prisma.customer.findMany({
+          where: { id: { in: ids } },
+          select: CUSTOMER_SELECT,
+        })
+      : [];
+    // findMany does not keep the order of the ids, so put the rows back in the order the database gave
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    const items = ids.flatMap((id) => byId.get(id) ?? []);
+    const total = countRows[0]?.total ?? 0;
 
     return { items: items.map(mapCustomerToResponse), page, size, total };
   }

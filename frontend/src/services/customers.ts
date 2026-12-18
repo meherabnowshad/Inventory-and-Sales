@@ -17,9 +17,13 @@ export interface Customer {
 
 export type CustomerStatusFilter = 'all' | 'active' | 'inactive';
 
+// name = A-Z ignoring capital and small letters (default); newest = latest created first
+export type CustomerSort = 'name' | 'newest';
+
 export interface CustomerListParams {
   q?: string;
   status: CustomerStatusFilter;
+  sort?: CustomerSort;
   page: number;
   size: number;
 }
@@ -53,6 +57,7 @@ export async function listCustomers(params: CustomerListParams): Promise<Custome
     size: params.size,
   };
   if (params.q) query.q = params.q;
+  if (params.sort) query.sort = params.sort;
   const response = await apiClient.get<CustomerListResponse>('/customers', { params: query });
   return response.data;
 }

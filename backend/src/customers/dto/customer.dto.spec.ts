@@ -56,6 +56,16 @@ describe('Customer DTO rules (IMS-16)', () => {
     expect(await badFields(ListCustomersQueryDto, {})).toEqual([]);
   });
 
+  it('accepts sort name or newest, defaults to name and rejects anything else', async () => {
+    expect(plainToInstance(ListCustomersQueryDto, {}).sort).toBe('name');
+    expect(await badFields(ListCustomersQueryDto, { sort: 'newest' })).toEqual([]);
+    expect(await badFields(ListCustomersQueryDto, { sort: 'oldest' })).toEqual(['sort']);
+    expect(await badFields(ListCustomersQueryDto, { sort: 'name;DROP' })).toEqual(['sort']);
+    expect(await badFields(ListCustomersQueryDto, { sort: 'NEWEST' })).toEqual(['sort']);
+    expect(await badFields(ListCustomersQueryDto, { sort: '' })).toEqual(['sort']);
+    expect(await badFields(ListCustomersQueryDto, { sort: ['name', 'newest'] })).toEqual(['sort']);
+  });
+
   // The database counts the selector U+FE0F as a character, so the API must too
   it('counts length the way the database does', async () => {
     const mark = '\u2714\uFE0F';
