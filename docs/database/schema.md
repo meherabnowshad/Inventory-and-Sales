@@ -230,6 +230,15 @@ CREATE INDEX purchase_orders_status_date  ON purchase_orders (status, order_date
 
 Received once only (BR-03): the receive transaction locks the PO row and checks `status = 'ORDERED'` before changing anything.
 
+#### Purchase order header fields (IMS-18.03)
+
+`purchase_orders_final_header_guard` is a `BEFORE UPDATE OF supplier_id, order_date,
+expected_date, po_number` trigger. It rejects changes to any of these four fields unless
+the order was `DRAFT` before the update. A DRAFT order remains editable, including an
+update that changes a header field and transitions the order to `ORDERED`; setting a
+field to its existing value is allowed. The `purchase_orders_po_number_not_blank`
+CHECK constraint rejects a blank `po_number` (`btrim(po_number) <> ''`).
+
 #### Purchase order status and totals (IMS-18 part 1)
 
 | Status      | Final |

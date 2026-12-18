@@ -69,8 +69,9 @@ describe('purchase order status rules', () => {
       throw new Error('Expected assertTransition to throw a ConflictException');
     }
     expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).not.toMatchObject({ code: 'INVALID_PO_TRANSITION' });
     expect(error.getResponse()).toEqual({
-      code: 'INVALID_PO_TRANSITION',
+      code: 'INVALID_TRANSITION',
       message: 'Cannot transition purchase order from RECEIVED to DRAFT',
       from: 'RECEIVED',
       to: 'DRAFT',
