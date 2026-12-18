@@ -3,6 +3,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import cookieParser from 'cookie-parser';
+import { setupSwagger } from './docs/setup-swagger';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -34,6 +35,9 @@ async function bootstrap() {
       : allowedOrigins,
     credentials: true,
   });
+
+  // API documentation page, only when ENABLE_API_DOCS is "true"
+  setupSwagger(app);
 
   const port = process.env.PORT || 5001;
   await app.listen(port);
