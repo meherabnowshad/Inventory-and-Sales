@@ -39,6 +39,16 @@ describe('customers service (IMS-17)', () => {
     });
   });
 
+  it('sends the sort order when one is given', async () => {
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { items: [], total: 0 } });
+
+    await listCustomers({ status: 'all', sort: 'newest', page: 1, size: 20 });
+
+    expect(get).toHaveBeenCalledWith('/customers', {
+      params: { status: 'all', sort: 'newest', page: 1, size: 20 },
+    });
+  });
+
   it('creates with POST and updates with PATCH', async () => {
     const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: {} });
     const patch = vi.spyOn(apiClient, 'patch').mockResolvedValue({ data: {} });
