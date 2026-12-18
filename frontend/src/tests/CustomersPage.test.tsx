@@ -88,6 +88,23 @@ describe('CustomersPage (IMS-17)', () => {
     expect(within(row).queryByRole('button')).not.toBeInTheDocument();
   });
 
+  it('lets a long name and email wrap so the Actions column stays in view', async () => {
+    const longName = `QA-LONGNAME-${'x'.repeat(100)}`;
+    const longEmail = `${'e'.repeat(60)}@${'d'.repeat(60)}.example.com`;
+    vi.mocked(customersApi.listCustomers).mockResolvedValue(
+      pageOf([makeCustomer({ id: 9, name: longName, email: longEmail })]),
+    );
+    render(<CustomersPage />);
+
+    const row = (await screen.findByText(longName)).closest('tr') as HTMLElement;
+    const cells = within(row).getAllByRole('cell');
+
+    // Name and email may break anywhere, even without spaces; the buttons never shrink
+    expect(cells[0]).toHaveClass('[overflow-wrap:anywhere]');
+    expect(cells[2]).toHaveClass('[overflow-wrap:anywhere]');
+    expect(cells[4]).toHaveClass('whitespace-nowrap');
+  });
+
   it('searches on the server after typing stops', async () => {
     render(<CustomersPage />);
     await screen.findByText('Karim Uddin');
