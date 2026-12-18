@@ -1,3 +1,4 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 
@@ -10,11 +11,13 @@ export class CreateCategoryDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(80) // categories.name is VarChar(80) in schema.prisma
+  @ApiProperty({ maxLength: 80 })
   name: string;
 
   // Optional: @IsOptional skips the other rules when the client does not send it
   @IsOptional()
   @IsString()
   @MaxLength(255) // categories.description is VarChar(255) in schema.prisma
+  @ApiPropertyOptional({ maxLength: 255 })
   description?: string;
 }

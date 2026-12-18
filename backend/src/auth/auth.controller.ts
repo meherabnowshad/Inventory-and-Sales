@@ -13,6 +13,7 @@ import {
   UseFilters,
   UnauthorizedException,
 } from '@nestjs/common';
+import { ApiBody, ApiOperation } from '@nestjs/swagger';
 import type { Response, Request } from 'express';
 import { AuthService, LoginResponse, RefreshResponse, AuthUserResponse } from './auth.service';
 import { LoginDto } from './dto/login.dto';
@@ -62,6 +63,11 @@ export class AuthController {
    * IMS-05.3: Renews session using a valid refresh token with token rotation (FR-AUTH-03, NFR-SEC-05).
    * Reads from HttpOnly cookie first, then falls back to request body or Authorization header.
    */
+  // API docs: the body may be left out, the cookie is enough
+  @ApiBody({ type: RefreshDto, required: false })
+  @ApiOperation({
+    description: 'Needs a refresh token: cookie, request body or Authorization header.',
+  })
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
@@ -94,6 +100,12 @@ export class AuthController {
    * IMS-05.2: Revokes the bearer/refresh token so it can never be used again (FR-AUTH-02).
    * Revokes token from cookie/header/body and clears the HttpOnly cookie.
    */
+  // API docs: logout has no DTO class, so its one optional field is listed here
+  @ApiBody({
+    required: false,
+    schema: { type: 'object', properties: { refreshToken: { type: 'string' } } },
+  })
+  @ApiOperation({ description: 'Needs a token: cookie, Authorization header or request body.' })
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)

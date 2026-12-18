@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { UserRole } from '../../auth/constants/roles';
@@ -9,14 +10,17 @@ export class ListUsersQueryDto {
   @IsOptional()
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @ApiPropertyOptional()
   q?: string;
 
   @IsOptional()
   @IsIn([UserRole.Administrator, UserRole.SalesStaff, UserRole.StoreStaff])
+  @ApiPropertyOptional({ enum: [UserRole.Administrator, UserRole.SalesStaff, UserRole.StoreStaff] })
   role?: UserRole;
 
   @IsOptional()
   @IsIn(['active', 'inactive', 'all'])
+  @ApiPropertyOptional({ enum: ['active', 'inactive', 'all'], default: 'all' })
   status: 'active' | 'inactive' | 'all' = 'all';
 
   @IsOptional()
@@ -24,6 +28,7 @@ export class ListUsersQueryDto {
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE, { message: `page must not be greater than ${MAX_PAGE}` })
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: MAX_PAGE, default: 1 })
   page: number = 1;
 
   @IsOptional()
@@ -31,5 +36,6 @@ export class ListUsersQueryDto {
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE_SIZE)
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: MAX_PAGE_SIZE, default: 20 })
   size: number = 20;
 }
