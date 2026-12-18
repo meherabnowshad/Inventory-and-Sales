@@ -14,7 +14,7 @@ import { useNotice } from '../hooks/useNotice';
 import { CustomerFormModal } from '../components/customers/CustomerFormModal';
 import { CustomerStatusDialog } from '../components/customers/CustomerStatusDialog';
 import { listCustomers } from '../services/customers';
-import type { Customer, CustomerStatusFilter } from '../services/customers';
+import type { Customer, CustomerSort, CustomerStatusFilter } from '../services/customers';
 
 // IMS-17: the list is searched, filtered and paginated on the server
 export const PAGE_SIZE = 20;
@@ -25,12 +25,18 @@ const STATUS_FILTERS: { value: CustomerStatusFilter; label: string }[] = [
   { value: 'inactive', label: 'Inactive' },
 ];
 
+const SORT_OPTIONS: { value: CustomerSort; label: string }[] = [
+  { value: 'name', label: 'Name (A-Z)' },
+  { value: 'newest', label: 'Newest first' },
+];
+
 // The route and the API both allow only Administrator and Sales Staff (App.tsx, IMS-16)
 export function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [status, setStatus] = useState<CustomerStatusFilter>('all');
+  const [sort, setSort] = useState<CustomerSort>('name');
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -55,7 +61,7 @@ export function CustomersPage() {
     let active = true;
     setIsLoading(true);
     setError(null);
-    listCustomers({ q: debouncedSearch || undefined, status, page, size: PAGE_SIZE })
+    listCustomers({ q: debouncedSearch || undefined, status, sort, page, size: PAGE_SIZE })
       .then((response) => {
         if (!active) return;
         // This page became empty (its last row left the status filter): go to the new last page
@@ -75,7 +81,7 @@ export function CustomersPage() {
     return () => {
       active = false;
     };
-  }, [debouncedSearch, status, page, reloadKey]);
+  }, [debouncedSearch, status, sort, page, reloadKey]);
 
   // Called by both dialogs after a successful save
   const handleSaved = useCallback(
@@ -141,30 +147,51 @@ export function CustomersPage() {
             className="w-full pl-9 pr-3 h-9 rounded-lg border border-zinc-300 bg-white text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
           />
         </div>
-        <div
-          role="group"
-          aria-label="Filter by status"
-          className="ml-auto inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white p-0.5"
-        >
-          {STATUS_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              aria-pressed={status === filter.value}
-              onClick={() => {
-                clearNotice();
-                setStatus(filter.value);
-                setPage(1);
-              }}
-              className={`h-full px-3 rounded-md text-sm font-semibold transition-colors ${
-                status === filter.value
-                  ? 'bg-zinc-900 text-white'
-                  : 'text-zinc-600 hover:bg-zinc-100'
-              }`}
-            >
-              {filter.label}
-            </button>
-          ))}
+        <div className="ml-auto flex flex-wrap items-center gap-3">
+          <label htmlFor="customer-sort" className="sr-only">
+            Sort by
+          </label>
+          <select
+            id="customer-sort"
+            value={sort}
+            onChange={(event) => {
+              clearNotice();
+              setSort(event.target.value as CustomerSort);
+              setPage(1);
+            }}
+            className="h-9 rounded-lg border border-zinc-300 bg-white px-2 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-zinc-800"
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <div
+            role="group"
+            aria-label="Filter by status"
+            className="inline-flex h-9 items-center rounded-lg border border-zinc-300 bg-white p-0.5"
+          >
+            {STATUS_FILTERS.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={status === filter.value}
+                onClick={() => {
+                  clearNotice();
+                  setStatus(filter.value);
+                  setPage(1);
+                }}
+                className={`h-full px-3 rounded-md text-sm font-semibold transition-colors ${
+                  status === filter.value
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                {filter.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -165,6 +165,96 @@ describe('Customers API (IMS-16 | FR-CUS-01 to 03)', () => {
     }
   });
 
+  // Names where case-blind order (alpha, Bravo, Charlie) differs from plain byte order (Bravo, Charlie, alpha)
+  describe('list order (IMS-17 sort bug)', () => {
+    const names = [`${PREFIX} sort Charlie`, `${PREFIX} sort alpha`, `${PREFIX} sort Bravo`];
+    const list = async (query: string) =>
+      (await as('sadia').get(`/api/customers?${query}`).expect(200)).body;
+    const namesOf = (body: { items: { name: string }[] }) => body.items.map((item) => item.name);
+    const q = `q=${encodeURIComponent(`${PREFIX} sort`)}`;
+
+    beforeAll(async () => {
+      for (const [index, name] of names.entries()) {
+        await as('sadia')
+          .post('/api/customers')
+          .send({ name, phone: `018${stamp}${index + 1}` })
+          .expect(201);
+      }
+    });
+
+    it('sorts A-Z ignoring capital and small letters by default', async () => {
+      const expected = [names[1], names[2], names[0]];
+      expect(namesOf(await list(q))).toEqual(expected);
+      expect(namesOf(await list(`${q}&sort=name`))).toEqual(expected);
+    });
+
+    it('sorts newest first on request', async () => {
+      expect(namesOf(await list(`${q}&sort=newest`))).toEqual([names[2], names[1], names[0]]);
+    });
+
+    it('keeps the walk-in first in both orders and only on page 1', async () => {
+      for (const sort of ['name', 'newest']) {
+        const first = await list(`sort=${sort}&page=1&size=1`);
+        expect(first.items[0]).toMatchObject({ isWalkIn: true });
+        const second = await list(`sort=${sort}&page=2&size=1`);
+        expect(second.items.some((item: { isWalkIn: boolean }) => item.isWalkIn)).toBe(false);
+      }
+      // A search that does not match the walk-in hides it
+      expect((await list(q)).items.some((item: { isWalkIn: boolean }) => item.isWalkIn)).toBe(
+        false,
+      );
+    });
+
+    it('pages without overlap or gaps and keeps the real total past the last page', async () => {
+      for (const sort of ['name', 'newest']) {
+        const full = namesOf(await list(`${q}&sort=${sort}`));
+        const page1 = await list(`${q}&sort=${sort}&page=1&size=2`);
+        const page2 = await list(`${q}&sort=${sort}&page=2&size=2`);
+        expect([...namesOf(page1), ...namesOf(page2)]).toEqual(full);
+        expect(page1.total).toBe(3);
+        const beyond = await list(`${q}&sort=${sort}&page=9999&size=2`);
+        expect(beyond).toMatchObject({ items: [], total: 3 });
+      }
+    });
+
+    it('combines with the status filter', async () => {
+      const target = (await list(`${q}&sort=name`)).items.find(
+        (item: { name: string }) => item.name === names[1],
+      );
+      await as('sadia').patch(`/api/customers/${target.id}`).send({ isActive: false }).expect(200);
+
+      const inactive = await list(`${q}&status=inactive&sort=name`);
+      expect(namesOf(inactive)).toEqual([names[1]]);
+      expect(inactive.total).toBe(1);
+      expect(namesOf(await list(`${q}&status=active&sort=newest`))).toEqual([names[2], names[0]]);
+      // The walk-in is always active, so it never shows in the inactive list
+      const allInactive = await list('status=inactive&sort=name&size=100');
+      expect(allInactive.items.some((item: { isWalkIn: boolean }) => item.isWalkIn)).toBe(false);
+    });
+
+    it('searches percent and underscore as plain characters and combines search with sort', async () => {
+      const odd = `${PREFIX} 50%_off`;
+      await as('sadia')
+        .post('/api/customers')
+        .send({ name: odd, phone: `018${stamp}4` })
+        .expect(201);
+
+      expect(namesOf(await list(`q=${encodeURIComponent('50%_off')}&sort=newest`))).toEqual([odd]);
+      expect(namesOf(await list(`q=${encodeURIComponent(`${PREFIX} 50%`)}`))).toEqual([odd]);
+      // As wildcards these would match the 50%_off row; as plain characters they match nothing
+      expect((await list(`q=${encodeURIComponent('5_%f')}`)).total).toBe(0);
+    });
+
+    it('answers 400 for a sort value that is not allowed', async () => {
+      for (const value of ['oldest', 'NAME', '', 'name;DROP TABLE customers']) {
+        await as('sadia')
+          .get(`/api/customers?sort=${encodeURIComponent(value)}`)
+          .expect(400);
+      }
+      await as('sadia').get('/api/customers?sort=name&sort=newest').expect(400);
+    });
+  });
+
   it('answers 400 for a bad id or page and 404 for a missing customer', async () => {
     await as('sadia').get('/api/customers/abc').expect(400);
     await as('sadia').get('/api/customers/99999999999999999999').expect(400);

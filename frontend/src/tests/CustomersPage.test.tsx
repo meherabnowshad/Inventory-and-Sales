@@ -61,6 +61,7 @@ describe('CustomersPage (IMS-17)', () => {
     expect(customersApi.listCustomers).toHaveBeenCalledWith({
       q: undefined,
       status: 'all',
+      sort: 'name',
       page: 1,
       size: 20,
     });
@@ -121,6 +122,31 @@ describe('CustomersPage (IMS-17)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
 
     await waitFor(() => expect(lastListCall()).toMatchObject({ status: 'inactive', page: 1 }));
+  });
+
+  it('sorts by name A-Z first and switches to newest first, back on page 1', async () => {
+    vi.mocked(customersApi.listCustomers).mockResolvedValue(pageOf(CUSTOMERS, 45));
+    render(<CustomersPage />);
+    await screen.findByText('Showing 1-20 of 45');
+    const sortBy = screen.getByLabelText('Sort by') as HTMLSelectElement;
+    expect(sortBy.value).toBe('name');
+    expect(within(sortBy).getByRole('option', { name: 'Name (A-Z)' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('Showing 21-40 of 45');
+    fireEvent.change(sortBy, { target: { value: 'newest' } });
+
+    await waitFor(() => expect(lastListCall()).toMatchObject({ sort: 'newest', page: 1 }));
+
+    // The chosen sort stays when the status filter or the page changes
+    fireEvent.click(screen.getByRole('button', { name: 'Inactive' }));
+    await waitFor(() =>
+      expect(lastListCall()).toMatchObject({ sort: 'newest', status: 'inactive', page: 1 }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ sort: 'newest', status: 'all' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
+    await waitFor(() => expect(lastListCall()).toMatchObject({ sort: 'newest', page: 2 }));
   });
 
   it('pages through results on the server', async () => {

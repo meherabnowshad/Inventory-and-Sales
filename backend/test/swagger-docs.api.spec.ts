@@ -154,11 +154,16 @@ describe('API documentation page', () => {
     // Every field of an update may be left out
     expect(update.required).toBeUndefined();
 
-    // The customer list takes the same search fields as the supplier list
+    // The customer list takes the same search fields as the supplier list, plus sort (IMS-17 sort bug)
+    const queryNames = (path: string) =>
+      paths[path].get.parameters
+        .filter((p: { in: string }) => p.in === 'query')
+        .map((p: { name: string }) => p.name)
+        .sort();
+    expect(queryNames('/api/suppliers')).toEqual(['page', 'q', 'size', 'status']);
+    expect(queryNames('/api/customers')).toEqual(['page', 'q', 'size', 'sort', 'status']);
     for (const path of ['/api/suppliers', '/api/customers']) {
       const query = paths[path].get.parameters.filter((p: { in: string }) => p.in === 'query');
-      const names = query.map((p: { name: string }) => p.name).sort();
-      expect(names).toEqual(['page', 'q', 'size', 'status']);
       expect(query.every((p: { required: boolean }) => !p.required)).toBe(true);
     }
   });

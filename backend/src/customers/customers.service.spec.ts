@@ -23,6 +23,7 @@ describe('CustomersService (IMS-16)', () => {
   // Fake database: each test says what it returns
   const prisma = {
     $transaction: vi.fn(),
+    $queryRaw: vi.fn(),
     customer: {
       create: vi.fn(),
       update: vi.fn(),
@@ -120,25 +121,96 @@ describe('CustomersService (IMS-16)', () => {
     await expect(service.findOne(999)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('searches name or phone, filters by status and escapes wildcards', async () => {
-    prisma.customer.findMany.mockResolvedValue([row]);
-    prisma.customer.count.mockResolvedValue(1);
+  // The list asks the database for the ordered ids first (raw SQL), then loads those rows
+  const sqlOf = (call: number) => prisma.$queryRaw.mock.calls[call][0] as Prisma.Sql;
+  const listReturns = (ids: number[], total: number) => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce(ids.map((id) => ({ id: BigInt(id) })))
+      .mockResolvedValueOnce([{ total }]);
+    prisma.customer.findMany.mockResolvedValue(ids.map((id) => ({ ...row, id: BigInt(id) })));
+  };
 
-    const result = await service.findAll({ q: '%_', status: 'active', page: 2, size: 10 });
+  it('searches name or phone, filters by status, escapes wildcards and pages with limit then offset', async () => {
+    listReturns([12], 1);
 
-    expect(prisma.customer.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          isActive: true,
-          OR: [
-            { name: { contains: '\\%\\_', mode: 'insensitive' } },
-            { phone: { contains: '\\%\\_' } },
-          ],
-        },
-        skip: 10,
-        take: 10,
-      }),
+    const result = await service.findAll({
+      q: '%_',
+      status: 'active',
+      sort: 'name',
+      page: 3,
+      size: 7,
+    });
+
+    const like = '%\\%\\_%';
+    const idsQuery = sqlOf(0);
+    expect(idsQuery.sql).toContain('is_active =');
+    expect(idsQuery.sql).toContain('ILIKE');
+    expect(idsQuery.sql.indexOf('LIMIT')).toBeLessThan(idsQuery.sql.indexOf('OFFSET'));
+    // filter values, then limit (size 7), then offset ((3 - 1) * 7 = 14)
+    expect(idsQuery.values).toEqual([true, like, like, 7, 14]);
+    // The count uses the same filter and no paging
+    const countQuery = sqlOf(1);
+    expect(countQuery.sql).toContain('COUNT(*)');
+    expect(countQuery.sql).toContain('is_active =');
+    expect(countQuery.sql).toContain('ILIKE');
+    expect(countQuery.sql).not.toContain('LIMIT');
+    expect(countQuery.values).toEqual([true, like, like]);
+    expect(result).toMatchObject({ page: 3, size: 7, total: 1 });
+  });
+
+  it('filters inactive customers and adds no filter for all', async () => {
+    listReturns([12], 1);
+    await service.findAll({ status: 'inactive', sort: 'name', page: 1, size: 20 });
+    expect(sqlOf(0).sql).toContain('is_active =');
+    expect(sqlOf(0).values).toEqual([false, 20, 0]);
+    expect(sqlOf(1).values).toEqual([false]);
+
+    prisma.$queryRaw.mockReset();
+    listReturns([12], 1);
+    await service.findAll({ status: 'all', sort: 'name', page: 1, size: 20 });
+    expect(sqlOf(0).sql).not.toContain('is_active');
+    expect(sqlOf(1).sql).not.toContain('WHERE');
+  });
+
+  it('loads no rows and answers an empty page when the database finds no ids', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ total: 3 }]);
+
+    const result = await service.findAll({ status: 'all', sort: 'name', page: 9, size: 20 });
+
+    expect(prisma.customer.findMany).not.toHaveBeenCalled();
+    expect(result).toEqual({ items: [], page: 9, size: 20, total: 3 });
+  });
+
+  it('sorts A-Z ignoring capital and small letters, then by id, walk-in first', async () => {
+    listReturns([12], 1);
+
+    await service.findAll({ status: 'all', sort: 'name', page: 1, size: 20 });
+
+    const orderBy = sqlOf(0).sql.split('ORDER BY')[1];
+    expect(orderBy.replace(/\s+/g, ' ').trim()).toMatch(
+      /^is_walk_in DESC, LOWER\(name\) ASC, id ASC/,
     );
-    expect(result).toMatchObject({ page: 2, size: 10, total: 1 });
+  });
+
+  it('sorts newest first when asked, walk-in still first', async () => {
+    listReturns([12], 1);
+
+    await service.findAll({ status: 'all', page: 1, size: 20, sort: 'newest' });
+
+    const orderBy = sqlOf(0).sql.split('ORDER BY')[1];
+    expect(orderBy.replace(/\s+/g, ' ').trim()).toMatch(
+      /^is_walk_in DESC, created_at DESC, id DESC/,
+    );
+  });
+
+  it('returns the rows in the order the database gave the ids', async () => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ id: BigInt(3) }, { id: BigInt(1) }, { id: BigInt(2) }])
+      .mockResolvedValueOnce([{ total: 3 }]);
+    prisma.customer.findMany.mockResolvedValue([1, 2, 3].map((id) => ({ ...row, id: BigInt(id) })));
+
+    const result = await service.findAll({ status: 'all', sort: 'name', page: 1, size: 20 });
+
+    expect(result.items.map((item) => item.id)).toEqual([3, 1, 2]);
   });
 });
