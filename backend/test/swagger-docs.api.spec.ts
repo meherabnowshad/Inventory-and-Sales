@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -7,6 +8,9 @@ import { setupSwagger } from '../src/docs/setup-swagger';
 
 // Every test starts the whole app, which can pass the 5 s default on a slow machine or in CI
 vi.setConfig({ testTimeout: 30_000 });
+
+// Version of the Swagger UI files that came with @nestjs/swagger; the CDN links in setup-swagger.ts must use the same one
+const swaggerUiVersion: string = createRequire(__filename)('swagger-ui-dist/package.json').version;
 
 // Swagger page at /api/docs: on only when ENABLE_API_DOCS is exactly "true"
 describe('API documentation page', () => {
@@ -65,6 +69,17 @@ describe('API documentation page', () => {
     // One entry per method and path; 31 routes on master today
     const routeCount = Object.values(paths).reduce((sum, m) => sum + Object.keys(m).length, 0);
     expect(routeCount).toBeGreaterThanOrEqual(31);
+  });
+
+  // Vercel does not ship the Swagger UI files with the backend, so the page loaded blank on staging (18 Dec)
+  it('loads the page style and scripts from the CDN at the installed Swagger UI version', async () => {
+    const http = await startApp('true');
+
+    const html = (await http.get('/api/docs')).text;
+    const cdn = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${swaggerUiVersion}`;
+    expect(html).toContain(`${cdn}/swagger-ui.css`);
+    expect(html).toContain(`${cdn}/swagger-ui-bundle.js`);
+    expect(html).toContain(`${cdn}/swagger-ui-standalone-preset.js`);
   });
 
   it('shows on each route who can call it', async () => {
