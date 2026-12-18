@@ -244,7 +244,7 @@ export function CustomersPage() {
               <tbody className="divide-y divide-zinc-100">
                 {customers.map((customer) => (
                   <tr key={customer.id} className="hover:bg-zinc-50/80 transition-colors">
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-4 [overflow-wrap:anywhere]">
                       <span className="font-medium text-zinc-900">{customer.name}</span>
                       {customer.isWalkIn && (
                         <span className="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-sky-50 text-sky-800 border border-sky-300">
@@ -260,7 +260,9 @@ export function CustomersPage() {
                     <td className="py-3.5 px-4 font-mono text-xs text-zinc-700">
                       {customer.phone || '-'}
                     </td>
-                    <td className="py-3.5 px-4 text-zinc-600">{customer.email || '-'}</td>
+                    <td className="py-3.5 px-4 text-zinc-600 min-w-[11rem] [overflow-wrap:anywhere]">
+                      {customer.email || '-'}
+                    </td>
                     <td className="py-3.5 px-4">
                       <span
                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
@@ -272,7 +274,7 @@ export function CustomersPage() {
                         {customer.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
                       {/* The walk-in customer is locked (the API answers 422), so no buttons */}
                       {!customer.isWalkIn && (
                         <div className="inline-flex items-center gap-2">
