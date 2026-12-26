@@ -27,8 +27,13 @@ export const busy = (): ServiceUnavailableException =>
     message: 'The purchase order is busy because another change is in progress. Try again',
   });
 
-// Prisma gives a trigger error as a plain "unknown request" error with the PostgreSQL code in its text
+// Prisma gives a trigger error on a normal write as a plain "unknown request" error with the PostgreSQL code in its text.
+// A failed raw query ($queryRaw: row lock, PO number function) is a P2010 error with the code in meta
 const databaseText = (e: unknown): { sqlState: string; text: string } | null => {
+  if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2010') {
+    const sqlState = String(e.meta?.code ?? '');
+    return sqlState ? { sqlState, text: String(e.meta?.message ?? '') } : null;
+  }
   if (!(e instanceof Prisma.PrismaClientUnknownRequestError)) return null;
   const sqlState = /code: "(\w{5})"/.exec(e.message)?.[1];
   if (!sqlState) return null;

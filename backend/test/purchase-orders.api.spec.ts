@@ -256,28 +256,38 @@ describe('Purchase orders API (IMS-19)', () => {
       expect(po.expectedDate).toBeNull();
     });
 
-    it.each([
+    // A row is a body, or a function of this file's own product A (so a bad quantity or cost is the only thing wrong)
+    type Over = Record<string, unknown> | ((product: number) => Record<string, unknown>);
+    const oneLine =
+      (line: (product: number) => Record<string, unknown>): Over =>
+      (product) => ({
+        lines: [line(product)],
+      });
+    it.each<[string, Over]>([
       ['no lines key', { lines: undefined }],
       ['an empty lines list', { lines: [] }],
       ['lines that is not a list', { lines: 'x' }],
-      ['quantity 0', { lines: [{ productId: 0, quantity: 0, unitCost: 1 }] }],
-      ['a decimal quantity', { lines: [{ productId: 1, quantity: 1.5, unitCost: 1 }] }],
-      ['a text quantity', { lines: [{ productId: 1, quantity: '5', unitCost: 1 }] }],
+      ['quantity 0', oneLine((p) => ({ productId: p, quantity: 0, unitCost: 1 }))],
+      ['a decimal quantity', oneLine((p) => ({ productId: p, quantity: 1.5, unitCost: 1 }))],
+      ['a text quantity', oneLine((p) => ({ productId: p, quantity: '5', unitCost: 1 }))],
       [
         'a quantity above the database limit',
-        { lines: [{ productId: 1, quantity: 2147483648, unitCost: 1 }] },
+        oneLine((p) => ({ productId: p, quantity: 2147483648, unitCost: 1 })),
       ],
-      ['a negative unit cost', { lines: [{ productId: 1, quantity: 1, unitCost: -0.01 }] }],
-      ['a unit cost with 3 decimals', { lines: [{ productId: 1, quantity: 1, unitCost: 1.005 }] }],
+      ['a negative unit cost', oneLine((p) => ({ productId: p, quantity: 1, unitCost: -0.01 }))],
+      [
+        'a unit cost with 3 decimals',
+        oneLine((p) => ({ productId: p, quantity: 1, unitCost: 1.005 })),
+      ],
       [
         'a unit cost above 9999999.99',
-        { lines: [{ productId: 1, quantity: 1, unitCost: 10000000 }] },
+        oneLine((p) => ({ productId: p, quantity: 1, unitCost: 10000000 })),
       ],
       [
         'a unit cost too small to hold (0.0000001)',
-        { lines: [{ productId: 1, quantity: 1, unitCost: 0.0000001 }] },
+        oneLine((p) => ({ productId: p, quantity: 1, unitCost: 0.0000001 })),
       ],
-      ['a text unit cost', { lines: [{ productId: 1, quantity: 1, unitCost: '10' }] }],
+      ['a text unit cost', oneLine((p) => ({ productId: p, quantity: 1, unitCost: '10' }))],
       ['a missing productId', { lines: [{ quantity: 1, unitCost: 1 }] }],
       ['a productId of 0', { lines: [{ productId: 0, quantity: 1, unitCost: 1 }] }],
       [
@@ -306,7 +316,10 @@ describe('Purchase orders API (IMS-19)', () => {
       ['an expected date before the order date', { expectedDate: '2026-12-27' }],
     ])('answers 400 and creates nothing for %s', async (_name, over) => {
       const before = await mineCount();
-      const res = await as('mitu').post('/api/purchase-orders').send(body(over)).expect(400);
+      const res = await as('mitu')
+        .post('/api/purchase-orders')
+        .send(body(typeof over === 'function' ? over(productA) : over))
+        .expect(400);
       expect(res.body.message).toBeTruthy();
       expect(await mineCount()).toBe(before);
     });
@@ -324,6 +337,51 @@ describe('Purchase orders API (IMS-19)', () => {
         )
         .expect(400);
       expect(res.body).toMatchObject({ code: 'DUPLICATE_PRODUCT' });
+    });
+
+    it('names the line and the field once in a bad line message (lines.<index>.<field> ...)', async () => {
+      const res = await as('mitu')
+        .post('/api/purchase-orders')
+        .send(
+          body({
+            lines: [
+              { productId: productA, quantity: 0, unitCost: 1 },
+              { productId: productB, quantity: 1, unitCost: -1 },
+            ],
+          }),
+        )
+        .expect(400);
+      expect(res.body.message).toEqual([
+        'lines.0.quantity must be at least 1',
+        'lines.1.unitCost cannot be negative',
+      ]);
+    });
+
+    it('refuses a line or an order total too big to store with a plain message, creating nothing', async () => {
+      const before = await mineCount();
+      const bigLine = await as('mitu')
+        .post('/api/purchase-orders')
+        .send(body({ lines: [{ productId: productA, quantity: 2000, unitCost: 9999999.99 }] }))
+        .expect(400);
+      expect(bigLine.body.message).toBe(
+        'Line 1 total is too large. Lower the quantity or the unit cost',
+      );
+      const bigOrder = await as('mitu')
+        .post('/api/purchase-orders')
+        .send(
+          body({
+            lines: [
+              { productId: productA, quantity: 600, unitCost: 9999999.99 },
+              { productId: productB, quantity: 600, unitCost: 9999999.99 },
+            ],
+          }),
+        )
+        .expect(400);
+      expect(bigOrder.body.message).toBe(
+        'The order total is too large. Remove a line or lower a quantity or a unit cost',
+      );
+      expect(JSON.stringify([bigLine.body, bigOrder.body]).toLowerCase()).not.toContain('database');
+      expect(await mineCount()).toBe(before);
     });
 
     it('refuses an unknown or inactive supplier and an unknown or inactive product', async () => {
@@ -512,6 +570,63 @@ describe('Purchase orders API (IMS-19)', () => {
         })
         .expect(200);
       expect(res.body.total).toBe('45.00');
+    });
+  });
+
+  describe('edit: references on a draft (IMS-19 review)', () => {
+    it('keeps the same supplier when it went inactive and the form sends supplierId again', async () => {
+      const supplier = await prisma.supplier.create({
+        data: { name: `${PREFIX} same`, phone: `014${phoneSuffix}`, createdBy: adminId },
+      });
+      const po = await createPo({ supplierId: Number(supplier.id) });
+      await prisma.supplier.update({ where: { id: supplier.id }, data: { isActive: false } });
+
+      const res = await as('mitu')
+        .patch(`/api/purchase-orders/${po.id}`)
+        .send({ supplierId: Number(supplier.id), expectedDate: '2027-05-01' })
+        .expect(200);
+      expect(res.body.supplier.id).toBe(Number(supplier.id));
+      expect(res.body.expectedDate).toBe('2027-05-01');
+
+      const other = await as('mitu')
+        .patch(`/api/purchase-orders/${po.id}`)
+        .send({ supplierId: inactiveSupplierId })
+        .expect(422);
+      expect(other.body.code).toBe('SUPPLIER_INACTIVE');
+    });
+
+    it('refuses the same product twice and an unknown product on edit, changing nothing', async () => {
+      const po = await createPo();
+      const url = `/api/purchase-orders/${po.id}`;
+      const twice = await as('mitu')
+        .patch(url)
+        .send({
+          lines: [
+            { productId: productA, quantity: 1, unitCost: 1 },
+            { productId: productA, quantity: 2, unitCost: 2 },
+          ],
+        })
+        .expect(400);
+      expect(twice.body.code).toBe('DUPLICATE_PRODUCT');
+      const unknown = await as('mitu')
+        .patch(url)
+        .send({ lines: [{ productId: 999999999, quantity: 1, unitCost: 1 }] })
+        .expect(400);
+      expect(unknown.body.code).toBe('PRODUCT_NOT_FOUND');
+      expect((await as('mitu').get(url).expect(200)).body).toEqual(po);
+    });
+
+    it('refuses a total too big to store on edit with the same plain message, changing nothing', async () => {
+      const po = await createPo();
+      const url = `/api/purchase-orders/${po.id}`;
+      const res = await as('mitu')
+        .patch(url)
+        .send({ lines: [{ productId: productA, quantity: 2000, unitCost: 9999999.99 }] })
+        .expect(400);
+      expect(res.body.message).toBe(
+        'Line 1 total is too large. Lower the quantity or the unit cost',
+      );
+      expect((await as('mitu').get(url).expect(200)).body).toEqual(po);
     });
   });
 

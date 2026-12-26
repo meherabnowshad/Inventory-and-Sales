@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it } from 'vitest';
+import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreatePurchaseOrderDto } from './create-purchase-order.dto';
@@ -123,5 +124,34 @@ describe('Purchase order update DTO rules (IMS-19, FR-PO-03)', () => {
         lines: [{ productId: 1, quantity: 0, unitCost: 1 }],
       }),
     ).toEqual(['lines']);
+  });
+});
+
+// What the client really reads: the global pipe puts "lines.<index>." in front of each line message
+describe('Purchase order line messages through the validation pipe (IMS-19 review)', () => {
+  const pipe = new ValidationPipe({ whitelist: true, transform: true });
+  const messagesFor = async (line: object) => {
+    try {
+      await pipe.transform(
+        { supplierId: 3, orderDate: '2026-12-28', lines: [line] },
+        { type: 'body', metatype: CreatePurchaseOrderDto },
+      );
+    } catch (e) {
+      return (e as BadRequestException).getResponse() as { message: string[] };
+    }
+    throw new Error('expected a 400');
+  };
+
+  it.each([
+    [{ productId: 7, quantity: 0, unitCost: 1 }, 'lines.0.quantity must be at least 1'],
+    [{ productId: 7, quantity: 1.5, unitCost: 1 }, 'lines.0.quantity must be a whole number'],
+    [{ productId: 0, quantity: 1, unitCost: 1 }, 'lines.0.productId must be a whole number from 1'],
+    [{ productId: 7, quantity: 1, unitCost: -1 }, 'lines.0.unitCost cannot be negative'],
+    [
+      { productId: 7, quantity: 1, unitCost: 1.234 },
+      'lines.0.unitCost must be a number with at most 2 decimals',
+    ],
+  ])('names the line and the field once: %j', async (line, expected) => {
+    expect((await messagesFor(line)).message).toContain(expected);
   });
 });

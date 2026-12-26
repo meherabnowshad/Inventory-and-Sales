@@ -19,7 +19,7 @@ import {
   translatePurchaseOrderError,
 } from './purchase-order-errors';
 import { assertTransition } from './purchase-order-status';
-import { purchaseOrderTotal } from './purchase-order-totals';
+import { lineTotal, purchaseOrderTotal } from './purchase-order-totals';
 
 // Everything a response needs, read again after every write so the total is the one the database holds
 const PO_INCLUDE = {
@@ -234,11 +234,24 @@ export class PurchaseOrdersService {
       }
       seen.add(line.productId);
     }
+    // The DTO already limits each field, so a RangeError here can only mean a total the database column cannot hold (Decimal(12,2)).
+    // Any other error is a real bug and is left to Nest to log as a 500
+    lines.forEach((line, index) => {
+      try {
+        lineTotal(line.quantity, line.unitCost);
+      } catch (e) {
+        if (!(e instanceof RangeError)) throw e;
+        throw new BadRequestException(
+          `Line ${index + 1} total is too large. Lower the quantity or the unit cost`,
+        );
+      }
+    });
     try {
       purchaseOrderTotal(lines.map((line) => ({ ...line, productId: BigInt(line.productId) })));
     } catch (e) {
+      if (!(e instanceof RangeError)) throw e;
       throw new BadRequestException(
-        e instanceof Error ? e.message : 'The purchase order lines are not valid',
+        'The order total is too large. Remove a line or lower a quantity or a unit cost',
       );
     }
   }

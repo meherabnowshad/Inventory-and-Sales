@@ -84,6 +84,29 @@ describe('translatePurchaseOrderError (IMS-19: database refusal becomes 409, nev
     }
   });
 
+  // A failed $queryRaw (the row lock, next_purchase_order_number()) arrives as P2010 with the SQLSTATE in meta (probed on the local database)
+  it('answers 503 "busy, try again" when a raw query (row lock) is refused with a deadlock', () => {
+    const rawDeadlock = new Prisma.PrismaClientKnownRequestError('Raw query failed', {
+      code: 'P2010',
+      clientVersion: '5.22.0',
+      meta: { code: '40P01', message: 'ERROR: deadlock detected' },
+    });
+    const result = translatePurchaseOrderError(rawDeadlock);
+    expect(result).toBeInstanceOf(ServiceUnavailableException);
+    expect((result as ServiceUnavailableException).getResponse()).toMatchObject({
+      code: 'PURCHASE_ORDER_BUSY',
+    });
+  });
+
+  it('leaves a raw query error with another SQLSTATE unchanged', () => {
+    const rawOther = new Prisma.PrismaClientKnownRequestError('Raw query failed', {
+      code: 'P2010',
+      clientVersion: '5.22.0',
+      meta: { code: '22012', message: 'ERROR: division by zero' },
+    });
+    expect(translatePurchaseOrderError(rawOther)).toBe(rawOther);
+  });
+
   it('leaves HTTP errors and unknown errors unchanged', () => {
     const http = new NotFoundException('x');
     expect(translatePurchaseOrderError(http)).toBe(http);
