@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Query, Req } from '@nestjs/common';
 import { AuthUserResponse } from '../auth/auth.service';
 import { UserRole } from '../auth/constants/roles';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { CustomersService } from './customers.service';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -25,12 +26,12 @@ export class CustomersController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIdPipe) id: number) {
+  findOne(@RawParam('id', ParseIdPipe) id: number) {
     return this.customersService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id', ParseIdPipe) id: number, @Body() dto: UpdateCustomerDto) {
+  update(@RawParam('id', ParseIdPipe) id: number, @Body() dto: UpdateCustomerDto) {
     return this.customersService.update(id, dto);
   }
 }
