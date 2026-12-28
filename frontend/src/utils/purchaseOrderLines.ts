@@ -78,3 +78,18 @@ export function validateLines(lines: LineDraft[]): LinesValidation {
   const totalCents = sumCents(totals);
   return { errors, totalCents, ...(totalCents > MAX_TOTAL_CENTS && { totalError: TOTAL_MESSAGE }) };
 }
+
+// The rows as the API takes them (PurchaseOrderInput.lines). Call it only after validateLines found no error
+export function toLineInputs(
+  lines: LineDraft[],
+): { productId: number; quantity: number; unitCost: number }[] {
+  return lines.map((line) => {
+    if (!line.product)
+      throw new Error('A line has no product. Check the lines before sending them.');
+    return {
+      productId: line.product.id,
+      quantity: Number(line.quantity.trim()),
+      unitCost: Number(line.unitCost.trim()),
+    };
+  });
+}
