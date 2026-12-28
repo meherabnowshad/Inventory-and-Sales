@@ -18,10 +18,10 @@ export class PurchaseOrderLineDto {
   @ApiProperty({ minimum: 1, maximum: 2147483647, example: 50 })
   quantity: number;
 
-  // 0 or more, 2 decimals, up to 9999999.99 (SRS FR-PO-01: unit cost 0 or more)
+  // Above 0 (smallest 0.01), 2 decimals, up to 9999999.99 (IMS-19 acceptance criteria, confirmed by SM on 28 Dec)
   @IsMoneyAmount({ message: 'unitCost must be a number with at most 2 decimals' })
-  @Min(0, { message: 'unitCost cannot be negative' })
+  @Min(0.01, { message: 'unitCost must be greater than 0' })
   @Max(9999999.99, { message: 'unitCost must be 9999999.99 or less' })
-  @ApiProperty({ minimum: 0, maximum: 9999999.99, example: 700 })
+  @ApiProperty({ minimum: 0.01, maximum: 9999999.99, example: 700 })
   unitCost: number;
 }

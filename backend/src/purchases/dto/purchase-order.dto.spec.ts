@@ -71,6 +71,7 @@ describe('Purchase order DTO rules (IMS-19, FR-PO-01)', () => {
     ['quantity 1.5', { ...line, quantity: 1.5 }],
     ['quantity as text', { ...line, quantity: '5' }],
     ['quantity above Int', { ...line, quantity: 2147483648 }],
+    ['unitCost 0 (must be above 0)', { ...line, unitCost: 0 }],
     ['unitCost below 0', { ...line, unitCost: -0.01 }],
     ['unitCost with 3 decimals', { ...line, unitCost: 1.005 }],
     ['unitCost above 9999999.99', { ...line, unitCost: 10000000 }],
@@ -84,8 +85,8 @@ describe('Purchase order DTO rules (IMS-19, FR-PO-01)', () => {
     ]);
   });
 
-  it('accepts unit cost 0 and the largest unit cost', async () => {
-    for (const unitCost of [0, 9999999.99]) {
+  it('accepts the smallest unit cost (0.01) and the largest unit cost', async () => {
+    for (const unitCost of [0.01, 9999999.99]) {
       expect(
         await badFields(CreatePurchaseOrderDto, { ...valid, lines: [{ ...line, unitCost }] }),
       ).toEqual([]);
@@ -146,7 +147,8 @@ describe('Purchase order line messages through the validation pipe (IMS-19 revie
     [{ productId: 7, quantity: 0, unitCost: 1 }, 'lines.0.quantity must be at least 1'],
     [{ productId: 7, quantity: 1.5, unitCost: 1 }, 'lines.0.quantity must be a whole number'],
     [{ productId: 0, quantity: 1, unitCost: 1 }, 'lines.0.productId must be a whole number from 1'],
-    [{ productId: 7, quantity: 1, unitCost: -1 }, 'lines.0.unitCost cannot be negative'],
+    [{ productId: 7, quantity: 1, unitCost: -1 }, 'lines.0.unitCost must be greater than 0'],
+    [{ productId: 7, quantity: 1, unitCost: 0 }, 'lines.0.unitCost must be greater than 0'],
     [
       { productId: 7, quantity: 1, unitCost: 1.234 },
       'lines.0.unitCost must be a number with at most 2 decimals',

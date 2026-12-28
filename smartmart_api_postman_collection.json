@@ -615,7 +615,7 @@
           "port": "5001",
           "path": ["api", "purchase-orders"]
         },
-        "description": "FR-PO-01, FR-PO-02. Administrator and Store Staff only (Sales Staff 403, no token 401). Needs supplierId, orderDate (YYYY-MM-DD) and at least one line; each line has productId, a whole quantity above 0 and a unitCost of 0 or more (2 decimals). Set supplierId, productId and productId2 in the collection variables to ids that exist on your database first. Answers 201 with the Draft, its PO number (PO-2026-000004 style), lines and total, and saves the id in {{purchaseOrderId}} for requests 26 to 30. The server sets status, total and poNumber; they are ignored in the body.",
+        "description": "FR-PO-01, FR-PO-02. Administrator and Store Staff only (Sales Staff 403, no token 401). Needs supplierId, orderDate (YYYY-MM-DD) and at least one line; each line has productId, a whole quantity above 0 and a unitCost above 0 (smallest 0.01, 2 decimals). Set supplierId, productId and productId2 in the collection variables to ids that exist on your database first. Answers 201 with the Draft, its PO number (PO-2026-000004 style), lines and total, and saves the id in {{purchaseOrderId}} for requests 26 to 30. The server sets status, total and poNumber; they are ignored in the body.",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"supplierId\": {{supplierId}},\n  \"orderDate\": \"2026-12-28\",\n  \"expectedDate\": \"2027-01-05\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 50, \"unitCost\": 700 },\n    { \"productId\": {{productId2}}, \"quantity\": 2, \"unitCost\": 12.5 }\n  ]\n}"
@@ -693,7 +693,7 @@
           "port": "5001",
           "path": ["api", "purchase-orders"]
         },
-        "description": "A bad line is a 400 that names the problem; nothing is created. Other cases: no lines, a decimal quantity, a unit cost with 3 decimals, a date that does not exist, the same product twice (code DUPLICATE_PRODUCT), an unknown supplier (SUPPLIER_NOT_FOUND) or product (PRODUCT_NOT_FOUND) is 400; an inactive supplier or product is 422.",
+        "description": "A bad line is a 400 that names the problem; nothing is created. Other cases: no lines, a decimal quantity, a unit cost of 0, a unit cost with 3 decimals, a date that does not exist, the same product twice (code DUPLICATE_PRODUCT), an unknown supplier (SUPPLIER_NOT_FOUND) or product (PRODUCT_NOT_FOUND) is 400; an inactive supplier or product is 422.",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"supplierId\": {{supplierId}},\n  \"orderDate\": \"2026-12-28\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 0, \"unitCost\": 700 }\n  ]\n}"

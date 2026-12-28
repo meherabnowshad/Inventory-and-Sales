@@ -192,14 +192,14 @@ describe('Purchase orders API (IMS-19)', () => {
         lines: [
           { productId: productA, quantity: 3, unitCost: 0.1 },
           { productId: productB, quantity: 7, unitCost: 19.99 },
-          { productId: productC, quantity: 1, unitCost: 0 },
+          { productId: productC, quantity: 1, unitCost: 0.01 },
         ],
       });
-      expect(po.total).toBe('140.23');
+      expect(po.total).toBe('140.24');
       expect(po.lines.map((l: { lineTotal: string }) => l.lineTotal)).toEqual([
         '0.30',
         '139.93',
-        '0.00',
+        '0.01',
       ]);
     });
 
@@ -274,6 +274,7 @@ describe('Purchase orders API (IMS-19)', () => {
         'a quantity above the database limit',
         oneLine((p) => ({ productId: p, quantity: 2147483648, unitCost: 1 })),
       ],
+      ['a unit cost of 0', oneLine((p) => ({ productId: p, quantity: 1, unitCost: 0 }))],
       ['a negative unit cost', oneLine((p) => ({ productId: p, quantity: 1, unitCost: -0.01 }))],
       [
         'a unit cost with 3 decimals',
@@ -353,7 +354,7 @@ describe('Purchase orders API (IMS-19)', () => {
         .expect(400);
       expect(res.body.message).toEqual([
         'lines.0.quantity must be at least 1',
-        'lines.1.unitCost cannot be negative',
+        'lines.1.unitCost must be greater than 0',
       ]);
     });
 
@@ -504,6 +505,10 @@ describe('Purchase orders API (IMS-19)', () => {
       await as('mitu')
         .patch(url)
         .send({ lines: [{ productId: productA, quantity: 1, unitCost: 0.0000001 }] })
+        .expect(400);
+      await as('mitu')
+        .patch(url)
+        .send({ lines: [{ productId: productA, quantity: 1, unitCost: 0 }] })
         .expect(400);
       await as('mitu').patch(url).send({ expectedDate: '2026-12-01' }).expect(400);
       await as('mitu')
