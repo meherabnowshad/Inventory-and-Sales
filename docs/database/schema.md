@@ -239,6 +239,14 @@ update that changes a header field and transitions the order to `ORDERED`; setti
 field to its existing value is allowed. The `purchase_orders_po_number_not_blank`
 CHECK constraint rejects a blank `po_number` (`btrim(po_number) <> ''`).
 
+#### Purchase order numbers (IMS-19)
+
+`next_purchase_order_number()` returns the next `PO-<year>-<6 digits>` from the sequence
+`purchase_order_number_seq` (migration `20261228000000_purchase_order_number_sequence`). The API calls it
+inside the create transaction, so two requests at the same moment never get the same number. A rolled-back
+create uses a number up, so numbers can skip (spec Q19); they are never reused. The sequence continues after
+the highest number stored when the migration ran and stops at 999999 (the 6 digits that fit `CHAR(14)`).
+
 #### Purchase order status and totals (IMS-18 part 1)
 
 | Status      | Final |

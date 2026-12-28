@@ -15,6 +15,26 @@
       "key": "customerId",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "purchaseOrderId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "supplierId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "productId",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "productId2",
+      "value": "2",
+      "type": "string"
     }
   ],
   "auth": {
@@ -576,6 +596,138 @@
           "mode": "raw",
           "raw": "{\n  \"name\": \"Changed name\"\n}"
         }
+      }
+    },
+    {
+      "name": "25. Create Purchase Order (Draft) - IMS-19",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders"]
+        },
+        "description": "FR-PO-01, FR-PO-02. Administrator and Store Staff only (Sales Staff 403, no token 401). Needs supplierId, orderDate (YYYY-MM-DD) and at least one line; each line has productId, a whole quantity above 0 and a unitCost above 0 (smallest 0.01, 2 decimals). Set supplierId, productId and productId2 in the collection variables to ids that exist on your database first. Answers 201 with the Draft, its PO number (PO-2026-000004 style), lines and total, and saves the id in {{purchaseOrderId}} for requests 26 to 30. The server sets status, total and poNumber; they are ignored in the body.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"supplierId\": {{supplierId}},\n  \"orderDate\": \"2026-12-28\",\n  \"expectedDate\": \"2027-01-05\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 50, \"unitCost\": 700 },\n    { \"productId\": {{productId2}}, \"quantity\": 2, \"unitCost\": 12.5 }\n  ]\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "var jsonData = pm.response.json();",
+              "if (jsonData.id) {",
+              "    pm.collectionVariables.set('purchaseOrderId', jsonData.id);",
+              "    console.log('Saved purchaseOrderId: ' + jsonData.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26. Get Purchase Order by id - IMS-19",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders/{{purchaseOrderId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders", "{{purchaseOrderId}}"]
+        },
+        "description": "Answers the PO with supplier, lines, total and allowedNextStatuses (the statuses it may move to; the screen shows Order and Cancel from this). 404 for an unknown id, 400 for a bad id."
+      }
+    },
+    {
+      "name": "27. Edit Purchase Order (Draft only) - IMS-19",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders/{{purchaseOrderId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders", "{{purchaseOrderId}}"]
+        },
+        "description": "FR-PO-03. Send only what changes. lines, when sent, replaces all lines. Only a Draft can be edited: Ordered, Received and Cancelled answer 409 PURCHASE_ORDER_NOT_EDITABLE. An empty body or an empty lines list is 400.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"expectedDate\": \"2027-01-10\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 10, \"unitCost\": 650 }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "28. Create Purchase Order Validation Error (quantity 0 -> 400) - IMS-19",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders"]
+        },
+        "description": "A bad line is a 400 that names the problem; nothing is created. Other cases: no lines, a decimal quantity, a unit cost of 0, a unit cost with 3 decimals, a date that does not exist, the same product twice (code DUPLICATE_PRODUCT), an unknown supplier (SUPPLIER_NOT_FOUND) or product (PRODUCT_NOT_FOUND) is 400; an inactive supplier or product is 422.",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"supplierId\": {{supplierId}},\n  \"orderDate\": \"2026-12-28\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 0, \"unitCost\": 700 }\n  ]\n}"
+        }
+      }
+    },
+    {
+      "name": "29. Order Purchase Order (Draft -> Ordered) - IMS-19",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders/{{purchaseOrderId}}/order",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders", "{{purchaseOrderId}}", "order"]
+        },
+        "description": "FR-PO-04. Draft to Ordered; the PO is read-only afterwards (try request 27 again: 409). Sending it twice answers 409 INVALID_TRANSITION with from, to and the statuses that are allowed. A Draft needs at least one line (422 PURCHASE_ORDER_HAS_NO_LINES), an active supplier (422 SUPPLIER_INACTIVE) and active products (422 PRODUCT_INACTIVE, the message names the SKU): change the supplier or remove the line with request 27, then order again. Cancel (request 30) is still allowed."
+      }
+    },
+    {
+      "name": "30. Cancel Purchase Order (Draft or Ordered -> Cancelled) - IMS-19",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders/{{purchaseOrderId}}/cancel",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders", "{{purchaseOrderId}}", "cancel"]
+        },
+        "description": "FR-PO-04. Draft or Ordered to Cancelled. A Cancelled or Received PO answers 409 INVALID_TRANSITION. Receiving a PO is IMS-21."
       }
     }
   ]
