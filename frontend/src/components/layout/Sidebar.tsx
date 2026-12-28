@@ -11,6 +11,7 @@ import {
   PlusCircle,
   Truck,
   Contact,
+  ClipboardList,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -53,6 +54,13 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     label: 'Suppliers',
     to: '/suppliers',
     icon: Truck,
+    allowedRoles: ['Administrator', 'Store Staff'],
+  },
+  {
+    // IMS-20: opens a new order (the list page comes with IMS-23); same roles as the IMS-19 API
+    label: 'Purchase orders',
+    to: '/purchase-orders/new',
+    icon: ClipboardList,
     allowedRoles: ['Administrator', 'Store Staff'],
   },
   {

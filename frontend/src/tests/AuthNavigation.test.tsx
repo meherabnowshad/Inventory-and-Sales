@@ -114,6 +114,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Staff' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Purchase orders' })).toBeInTheDocument();
   });
 
   it('Sales Staff menu hides Dashboard and displays Sales and Inventory (FR-AUTH-07 Gherkin)', () => {
@@ -133,6 +134,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Suppliers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Purchase orders' })).not.toBeInTheDocument();
     // Sales staff sees Sales and Inventory
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
@@ -156,6 +158,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.getByRole('link', { name: 'New product' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Purchase orders' })).toBeInTheDocument();
   });
 
   it('shows No Access when Sales Staff opens the suppliers URL directly (IMS-15)', () => {
