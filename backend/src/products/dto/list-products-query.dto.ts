@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
 import { MAX_INT } from './create-product.dto';
 
 // Highest page a client may ask for. 100000 pages x 100 rows is far more than one store will hold,
@@ -24,7 +25,7 @@ export class ListProductsQueryDto {
   q?: string;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_INT) // categories.id is a 32-bit INT; a bigger number would fail in the database
@@ -57,7 +58,7 @@ export class ListProductsQueryDto {
   order: 'asc' | 'desc' = 'asc';
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE)
@@ -65,7 +66,7 @@ export class ListProductsQueryDto {
   page = 1;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(100)

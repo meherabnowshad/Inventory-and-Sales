@@ -35,6 +35,23 @@ describe('ListStockQueryDto (GET /api/inventory/stock)', () => {
     ).resolves.toMatchObject({ page: MAX_PAGE, categoryId: 2147483647 });
   });
 
+  it('continues accepting digit strings with leading zeroes', async () => {
+    await expect(parse({ categoryId: '01', page: '01', pageSize: '01' })).resolves.toMatchObject({
+      categoryId: 1,
+      page: 1,
+      pageSize: 1,
+    });
+  });
+
+  it.each(['categoryId', 'page', 'pageSize'] as const)(
+    'rejects non-digit numeric strings for %s',
+    async (field) => {
+      for (const value of ['1.0', '1e0', '1e1', '1.5', '+1', ' 1', '1 ', '0x1', 'abc', '']) {
+        expect(await messagesOf(parse({ [field]: value }))).toContain(field);
+      }
+    },
+  );
+
   it.each([0, -1, 1.5, '0', '-1', '1.5', 'abc', '1e20', String(MAX_PAGE + 1), true])(
     'rejects page=%j and names the field',
     async (page) => {

@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
 
 export const MAX_PAGE_SIZE = 100;
 export const MAX_PAGE = Math.floor(Number.MAX_SAFE_INTEGER / MAX_PAGE_SIZE);
@@ -19,7 +20,7 @@ export class ListSuppliersQueryDto {
   status: 'active' | 'inactive' | 'all' = 'all';
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE, { message: `page must not be greater than ${MAX_PAGE}` })
@@ -27,7 +28,7 @@ export class ListSuppliersQueryDto {
   page = 1;
 
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE_SIZE)

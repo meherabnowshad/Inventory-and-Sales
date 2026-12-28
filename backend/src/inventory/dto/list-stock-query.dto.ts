@@ -1,17 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsInt, Max, Min, ValidateIf } from 'class-validator';
+import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
 import { MAX_INT } from '../../products/dto/create-product.dto';
 import { MAX_PAGE } from '../../products/dto/list-products-query.dto';
 
 export { MAX_PAGE };
 
-const parseQueryNumber = (value: unknown) =>
-  typeof value === 'string' ? Number(value) : value === undefined ? undefined : Number.NaN;
-
 export class ListStockQueryDto {
   @ValidateIf((_object, value) => value !== undefined)
-  @Transform(({ value }) => parseQueryNumber(value))
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_INT)
@@ -38,7 +36,7 @@ export class ListStockQueryDto {
   status: 'active' | 'inactive' | 'all' = 'active';
 
   @ValidateIf((_object, value) => value !== undefined)
-  @Transform(({ value }) => parseQueryNumber(value))
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(MAX_PAGE)
@@ -46,7 +44,7 @@ export class ListStockQueryDto {
   page = 1;
 
   @ValidateIf((_object, value) => value !== undefined)
-  @Transform(({ value }) => parseQueryNumber(value))
+  @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()
   @Min(1)
   @Max(100)

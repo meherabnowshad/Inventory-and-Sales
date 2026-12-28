@@ -1,7 +1,8 @@
-import { Controller, Get, Param, Query, Req } from '@nestjs/common';
+import { Controller, Get, Query, Req } from '@nestjs/common';
 import { AuthUserResponse } from '../auth/auth.service';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../auth/constants/roles';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { ListStockQueryDto } from './dto/list-stock-query.dto';
 import { InventoryService } from './inventory.service';
@@ -25,7 +26,7 @@ export class InventoryController {
   }
 
   @Get('stock/:id')
-  getStock(@Param('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
+  getStock(@RawParam('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
     return this.inventoryService.getStock(id, req.user.role);
   }
 }
