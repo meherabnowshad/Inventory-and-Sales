@@ -5,13 +5,13 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Param,
   Patch,
   Post,
   Query,
   Req,
 } from '@nestjs/common';
 import { AuthUserResponse } from '../auth/auth.service';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseInt32IdPipe } from '../common/pipes/parse-int32-id.pipe';
 import { CategoriesService } from './categories.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
@@ -37,13 +37,13 @@ export class CategoriesController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseInt32IdPipe) id: number) {
+  findOne(@RawParam('id', ParseInt32IdPipe) id: number) {
     return this.categoriesService.findOne(id);
   }
 
   @Patch(':id')
   @Roles(UserRole.Administrator, UserRole.StoreStaff)
-  update(@Param('id', ParseInt32IdPipe) id: number, @Body() dto: UpdateCategoryDto) {
+  update(@RawParam('id', ParseInt32IdPipe) id: number, @Body() dto: UpdateCategoryDto) {
     return this.categoriesService.update(id, dto);
   }
 
@@ -51,7 +51,7 @@ export class CategoriesController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @Roles(UserRole.Administrator, UserRole.StoreStaff)
-  remove(@Param('id', ParseInt32IdPipe) id: number) {
+  remove(@RawParam('id', ParseInt32IdPipe) id: number) {
     return this.categoriesService.remove(id);
   }
 }

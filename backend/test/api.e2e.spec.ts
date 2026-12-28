@@ -7,6 +7,10 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { UserRole } from '../src/auth/constants/roles';
 import { MAX_PAGE, MAX_PAGE_SIZE } from '../src/suppliers/dto/list-suppliers-query.dto';
+import {
+  MAX_PAGE as MAX_USERS_PAGE,
+  MAX_PAGE_SIZE as MAX_USERS_PAGE_SIZE,
+} from '../src/users/dto/list-users-query.dto';
 
 describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', () => {
   let app: INestApplication;
@@ -246,6 +250,31 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(res.status).toBe(200);
       expect(res.body.id).toBe(createdCategoryId);
     });
+
+    it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+      '/api/categories/%s rejects a non-whole id for GET, PATCH, and DELETE',
+      async (id) => {
+        const token = getRoleToken(UserRole.Administrator);
+        const get = await request(app.getHttpServer())
+          .get(`/api/categories/${id}`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(get.status).toBe(400);
+        expect(get.body.message).toMatch(/id.*whole number/i);
+
+        const patch = await request(app.getHttpServer())
+          .patch(`/api/categories/${id}`)
+          .set('Authorization', `Bearer ${token}`)
+          .send({});
+        expect(patch.status).toBe(400);
+        expect(patch.body.message).toMatch(/id.*whole number/i);
+
+        const remove = await request(app.getHttpServer())
+          .delete(`/api/categories/${id}`)
+          .set('Authorization', `Bearer ${token}`);
+        expect(remove.status).toBe(400);
+        expect(remove.body.message).toMatch(/id.*whole number/i);
+      },
+    );
 
     it('PATCH /api/categories/:id updates the category details', async () => {
       expect(createdCategoryId).toBeDefined();
@@ -507,6 +536,47 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
       expect(res.body.page).toBe(1);
     });
 
+    it.each([
+      ['page', '1.0'],
+      ['page', '1e1'],
+      ['page', '1.5'],
+      ['page', 'abc'],
+      ['page', ''],
+      ['size', '1.0'],
+      ['size', '1e1'],
+      ['size', '1.5'],
+      ['size', 'abc'],
+      ['size', ''],
+    ])('rejects non-digit users %s query value "%s"', async (field, value) => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/users?${field}=${encodeURIComponent(value)}`)
+        .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+      expect(res.status).toBe(400);
+      const message = [res.body.message].flat().join(' ');
+      expect(message).toContain(field);
+      expect(message).toMatch(/integer|whole number/i);
+    });
+
+    it('accepts digit-only users pagination and keeps a page past the end empty', async () => {
+      const token = getRoleToken(UserRole.Administrator);
+      const valid = await request(app.getHttpServer())
+        .get('/api/users?page=1&size=20')
+        .set('Authorization', `Bearer ${token}`);
+      expect(valid.status).toBe(200);
+      expect(valid.body).toMatchObject({ page: 1, size: 20 });
+
+      const beyond = await request(app.getHttpServer())
+        .get(`/api/users?page=${MAX_USERS_PAGE}&size=${MAX_USERS_PAGE_SIZE}`)
+        .set('Authorization', `Bearer ${token}`);
+      expect(beyond.status).toBe(200);
+      expect(beyond.body).toMatchObject({
+        items: [],
+        page: MAX_USERS_PAGE,
+        size: MAX_USERS_PAGE_SIZE,
+      });
+    });
+
     it('returns 403 for Sales Staff and 401 without a token', async () => {
       const loginRes = await request(app.getHttpServer())
         .post('/api/auth/login')
@@ -593,6 +663,30 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
             expect([response.body.message].flat().join(' ')).toContain('id');
             expectSafeErrorBody(response.body);
           }
+        }
+      });
+
+      it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+        'rejects non-whole user id "%s" on all user id routes',
+        async (id) => {
+          const token = getRoleToken(UserRole.Administrator);
+          for (const route of routes) {
+            const response = await sendRequest(route.method, route.url(id), token);
+            expect(response.status, route.url(id)).toBe(400);
+            expect(response.body.message).toMatch(/id.*whole number/i);
+          }
+        },
+      );
+
+      it('accepts an existing digit-only user id on both GET routes', async () => {
+        const token = getRoleToken(UserRole.Administrator);
+        const user = await app.get(PrismaService).user.findFirstOrThrow({
+          where: { username: 'sadia' },
+          select: { id: true },
+        });
+        for (const route of routes.slice(0, 2)) {
+          const response = await sendRequest(route.method, route.url(String(user.id)), token);
+          expect(response.status, route.url(String(user.id))).toBe(200);
         }
       });
 
@@ -980,6 +1074,7 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
         .set('Authorization', `Bearer ${adminToken}`);
       expect(pageAtLimit.status).toBe(200);
       expect(pageAtLimit.body).toMatchObject({ page: MAX_PAGE, size: MAX_PAGE_SIZE });
+      expect(pageAtLimit.body.items).toEqual([]);
 
       const invalidPages = ['100000000000000000000', String(MAX_PAGE + 1), '0', '-1', 'abc', '1.5'];
       for (const page of invalidPages) {
@@ -1011,6 +1106,47 @@ describe('API Integration Tests against Test Database (IMS-51.2 | NFR-OPS-01)', 
         .set('Authorization', `Bearer ${token}`);
       expect(forbidden.status).toBe(403);
     });
+
+    it.each([
+      ['page', '1.0'],
+      ['page', '1e1'],
+      ['page', '1.5'],
+      ['page', 'abc'],
+      ['page', ''],
+      ['size', '1.0'],
+      ['size', '1e1'],
+      ['size', '1.5'],
+      ['size', 'abc'],
+      ['size', ''],
+    ])('rejects non-digit suppliers %s query value "%s"', async (field, value) => {
+      const res = await request(app.getHttpServer())
+        .get(`/api/suppliers?${field}=${encodeURIComponent(value)}`)
+        .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+      expect(res.status).toBe(400);
+      const message = [res.body.message].flat().join(' ');
+      expect(message).toContain(field);
+      expect(message).toMatch(/integer|whole number/i);
+    });
+
+    it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+      '/api/suppliers/%s rejects a non-whole id for GET and PATCH',
+      async (id) => {
+        const res = await request(app.getHttpServer())
+          .get(`/api/suppliers/${id}`)
+          .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+        expect(res.status).toBe(400);
+        expect(res.body.message).toMatch(/id.*whole number/i);
+
+        const patch = await request(app.getHttpServer())
+          .patch(`/api/suppliers/${id}`)
+          .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`)
+          .send({});
+        expect(patch.status).toBe(400);
+        expect(patch.body.message).toMatch(/id.*whole number/i);
+      },
+    );
 
     it('searches suppliers by partial name and phone and restricts search to Store Staff', async () => {
       const salesStaffLogin = await request(app.getHttpServer())

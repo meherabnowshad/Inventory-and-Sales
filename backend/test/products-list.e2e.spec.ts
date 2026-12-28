@@ -340,6 +340,61 @@ describe('Products list API (IMS-12 | FR-PRD-06)', () => {
     });
   });
 
+  it.each([
+    ['page', '1.0'],
+    ['page', '1e1'],
+    ['page', '1.5'],
+    ['page', 'abc'],
+    ['page', ''],
+    ['pageSize', '1.0'],
+    ['pageSize', '1e1'],
+    ['pageSize', '1.5'],
+    ['pageSize', 'abc'],
+    ['pageSize', ''],
+    ['categoryId', '1.0'],
+    ['categoryId', '1e1'],
+    ['categoryId', '1.5'],
+    ['categoryId', 'abc'],
+    ['categoryId', ''],
+  ])('rejects non-digit %s query value "%s"', async (field, value) => {
+    const res = await http()
+      .get(`/api/products?status=all&${field}=${encodeURIComponent(value)}`)
+      .set('Authorization', `Bearer ${tokens.admin}`);
+
+    expect(res.status).toBe(400);
+    const message = [res.body.message].flat().join(' ');
+    expect(message).toContain(field);
+    expect(message).toMatch(/integer|whole number/i);
+  });
+
+  it('accepts digit-only product query values and keeps a page past the end empty', async () => {
+    const valid = await list({ page: 1, pageSize: 1, categoryId });
+    expect(valid.status).toBe(200);
+    expect(valid.body).toMatchObject({ page: 1, pageSize: 1, total: 5 });
+
+    const beyond = await list({ page: 100000, pageSize: 1 });
+    expect(beyond.status).toBe(200);
+    expect(beyond.body).toMatchObject({ items: [], page: 100000, pageSize: 1, total: 5 });
+  });
+
+  it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+    'rejects non-whole product id "%s" for GET and PATCH',
+    async (id) => {
+      const get = await http()
+        .get(`/api/products/${id}`)
+        .set('Authorization', `Bearer ${tokens.admin}`);
+      expect(get.status).toBe(400);
+      expect(get.body.message).toMatch(/id.*whole number/i);
+
+      const patch = await http()
+        .patch(`/api/products/${id}`)
+        .set('Authorization', `Bearer ${tokens.admin}`)
+        .send({ name: 'Strict ID probe' });
+      expect(patch.status).toBe(400);
+      expect(patch.body.message).toMatch(/id.*whole number/i);
+    },
+  );
+
   it('GET /api/products/:id still answers next to the list route', async () => {
     const res = await detail(createdProductIds[0], tokens.admin);
     expect(res.status).toBe(200);

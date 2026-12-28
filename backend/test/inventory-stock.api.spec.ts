@@ -302,6 +302,67 @@ describe('Current stock API (IMS-25)', () => {
     expect(missing.status).toBe(404);
   });
 
+  it.each([
+    ['page', '1.0'],
+    ['page', '1e1'],
+    ['page', '1.5'],
+    ['page', 'abc'],
+    ['page', ''],
+    ['pageSize', '1.0'],
+    ['pageSize', '1e1'],
+    ['pageSize', '1.5'],
+    ['pageSize', 'abc'],
+    ['pageSize', ''],
+    ['categoryId', '1.0'],
+    ['categoryId', '1e1'],
+    ['categoryId', '1.5'],
+    ['categoryId', 'abc'],
+    ['categoryId', ''],
+  ])('rejects non-digit %s query value "%s"', async (field, value) => {
+    const response = await http()
+      .get(`/api/inventory/stock?${field}=${encodeURIComponent(value)}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+    expect(response.status).toBe(400);
+    const message = [response.body.message].flat().join(' ');
+    expect(message).toContain(field);
+    expect(message).toMatch(/integer|whole number/i);
+  });
+
+  it('accepts digit-only stock query values and keeps an out-of-range page empty', async () => {
+    const valid = await http()
+      .get(`/api/inventory/stock?page=1&pageSize=1&categoryId=${categoryId}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(valid.status).toBe(200);
+    expect(valid.body).toMatchObject({ page: 1, pageSize: 1, total: 3 });
+
+    const beyond = await http()
+      .get(`/api/inventory/stock?page=${MAX_PAGE}&pageSize=1&categoryId=${categoryId}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(beyond.status).toBe(200);
+    expect(beyond.body).toMatchObject({ items: [], page: MAX_PAGE, pageSize: 1, total: 3 });
+  });
+
+  it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+    'rejects non-whole stock id "%s"',
+    async (id) => {
+      const response = await http()
+        .get(`/api/inventory/stock/${id}`)
+        .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toMatch(/id.*whole number/i);
+    },
+  );
+
+  it('accepts a digit-only existing stock id', async () => {
+    const response = await http()
+      .get(`/api/inventory/stock/${createdFixtureProductIds[0]}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+    expect(response.status).toBe(200);
+  });
+
   it('keeps current stock equal to the append-only ledger and passes reconciliation', async () => {
     ledgerCategoryId = await createCategory(`IMS25 ledger ${run}`);
     ledgerProductId = await createProduct(ledgerCategoryId, 'ledger', `IMS25 ${run} Ledger`, 5);
