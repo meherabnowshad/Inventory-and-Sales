@@ -82,6 +82,16 @@ export function SearchPicker({
     setState('idle');
   };
 
+  // Opens the list with the first options. Used by a click and by the Down arrow key, not by focus alone:
+  // after a failed Save the page moves the cursor here, and a list on top would hide the error message
+  const openList = () => {
+    if (disabled || open) return;
+    setOpen(true);
+    window.clearTimeout(timer.current);
+    // the chosen name is not a search text: list everything then, otherwise search what was typed
+    runSearch(value && query === value.label ? '' : query);
+  };
+
   const choose = (option: PickerOption) => {
     onChange(option);
     setQuery(option.label);
@@ -120,12 +130,7 @@ export function SearchPicker({
         disabled={disabled}
         placeholder={placeholder}
         value={query}
-        onFocus={() => {
-          if (disabled) return;
-          setOpen(true);
-          window.clearTimeout(timer.current);
-          runSearch('');
-        }}
+        onClick={openList}
         onChange={(event) => {
           const text = event.target.value;
           setQuery(text);
@@ -140,6 +145,9 @@ export function SearchPicker({
         onKeyDown={(event) => {
           if (event.key === 'Escape') {
             close();
+          } else if (event.key === 'ArrowDown' && !open) {
+            event.preventDefault();
+            openList();
           } else if (event.key === 'ArrowDown' && showList) {
             event.preventDefault();
             setHighlight((index) => Math.min(index + 1, options.length - 1));

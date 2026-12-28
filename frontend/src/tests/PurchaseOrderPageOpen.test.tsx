@@ -80,7 +80,7 @@ function edit(n: number, quantity: string, unitCost: string) {
 describe('PurchaseOrderPage, open an order (IMS-20)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
-    // focusing the supplier field (after an error) starts a search; keep it off the network
+    // keep any supplier search off the network
     vi.spyOn(suppliersApi, 'listSuppliers').mockResolvedValue({
       items: [],
       page: 1,

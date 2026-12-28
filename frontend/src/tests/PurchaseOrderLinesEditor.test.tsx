@@ -203,7 +203,7 @@ describe('PurchaseOrderLinesEditor (IMS-20)', () => {
     } as never);
     render(<Harness initial={[draft()]} />);
 
-    fireEvent.focus(within(lineRow(1)).getByLabelText('Product'));
+    fireEvent.click(within(lineRow(1)).getByLabelText('Product'));
     fireEvent.click(await screen.findByRole('option', { name: /A4Tech OP-720/ }));
 
     expect(list).toHaveBeenCalledWith({ q: undefined, status: 'active', page: 1, pageSize: 10 });

@@ -29,15 +29,55 @@ describe('SearchPicker (IMS-20)', () => {
     vi.useRealTimers();
   });
 
-  it('asks for the first options as soon as the field gets focus, without typing', async () => {
+  it('asks for the first options when the field is clicked, without typing', async () => {
     const { search, input } = setup();
 
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     expect(search).toHaveBeenCalledTimes(1);
     expect(search).toHaveBeenCalledWith('');
     expect(await screen.findByRole('option', { name: /Tech Source BD/ })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: /Rahman Traders/ })).toBeInTheDocument();
+  });
+
+  it('does not search or open when the field only gets focus (a failed Save moves the cursor there)', () => {
+    const { search, input } = setup();
+
+    fireEvent.focus(input);
+
+    expect(search).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  it('opens with the Down arrow key when the list is closed', async () => {
+    const { search, input } = setup();
+
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+
+    expect(search).toHaveBeenCalledWith('');
+    expect(await screen.findByRole('option', { name: /Tech Source BD/ })).toBeInTheDocument();
+  });
+
+  it('reopens with what the user typed, not with everything, after Escape and the Down arrow', async () => {
+    const { search, input } = setup();
+
+    fireEvent.change(input, { target: { value: 'tech' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith('tech');
+    expect(await screen.findByRole('option', { name: /Tech Source BD/ })).toBeInTheDocument();
+  });
+
+  it('a second click while the list is open does not search again', async () => {
+    const { search, input } = setup();
+
+    fireEvent.click(input);
+    await screen.findByRole('option', { name: /Tech Source BD/ });
+    fireEvent.click(input);
+
+    expect(search).toHaveBeenCalledTimes(1);
   });
 
   it('searches 300 ms after the user stops typing, with the trimmed text', async () => {
@@ -59,7 +99,7 @@ describe('SearchPicker (IMS-20)', () => {
 
   it('picking an option reports it, shows its name in the field and closes the list', async () => {
     const { onChange, input } = setup();
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     fireEvent.click(await screen.findByRole('option', { name: /Rahman Traders/ }));
 
@@ -76,7 +116,7 @@ describe('SearchPicker (IMS-20)', () => {
   it('says "No results" when nothing matches', async () => {
     const { input } = setup({ search: vi.fn().mockResolvedValue([]) });
 
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     expect(await screen.findByText('No results')).toBeInTheDocument();
     expect(screen.queryByRole('option')).not.toBeInTheDocument();
@@ -85,7 +125,7 @@ describe('SearchPicker (IMS-20)', () => {
   it('says the search failed when the request fails', async () => {
     const { input } = setup({ search: vi.fn().mockRejectedValue(new Error('down')) });
 
-    fireEvent.focus(input);
+    fireEvent.click(input);
 
     expect(await screen.findByText('Could not search. Try again.')).toBeInTheDocument();
   });
@@ -99,7 +139,7 @@ describe('SearchPicker (IMS-20)', () => {
       .mockImplementationOnce(() => new Promise<PickerOption[]>((r) => (resolveSecond = r)));
     const { input } = setup({ search });
 
-    fireEvent.focus(input); // first search, slow
+    fireEvent.click(input); // first search, slow
     fireEvent.change(input, { target: { value: 'rah' } });
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 320)); // second search starts
@@ -113,14 +153,14 @@ describe('SearchPicker (IMS-20)', () => {
 
   it('works with the keyboard: arrows move, Enter picks, Escape closes', async () => {
     const { onChange, input } = setup();
-    fireEvent.focus(input);
+    fireEvent.click(input);
     await screen.findByRole('listbox');
 
     fireEvent.keyDown(input, { key: 'ArrowDown' });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onChange).toHaveBeenCalledWith(RAHMAN);
 
-    fireEvent.focus(input);
+    fireEvent.click(input);
     await screen.findByRole('listbox');
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
@@ -128,7 +168,7 @@ describe('SearchPicker (IMS-20)', () => {
 
   it('puts the chosen name back in the field when the user leaves it with other text typed', async () => {
     const { input } = setup({ value: TECH });
-    fireEvent.focus(input);
+    fireEvent.click(input);
     fireEvent.change(input, { target: { value: 'half typed' } });
 
     fireEvent.blur(input);
@@ -147,7 +187,7 @@ describe('SearchPicker (IMS-20)', () => {
     const { search, input } = setup({ disabled: true });
 
     expect(input).toBeDisabled();
-    fireEvent.focus(input);
+    fireEvent.click(input);
     expect(search).not.toHaveBeenCalled();
   });
 });

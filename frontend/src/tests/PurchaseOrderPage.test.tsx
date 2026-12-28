@@ -57,12 +57,12 @@ const line = (n: number) => screen.getByRole('group', { name: `Line ${n}` });
 const supplierField = () => screen.getByRole('combobox', { name: 'Supplier' });
 
 async function chooseSupplier() {
-  fireEvent.focus(supplierField());
+  fireEvent.click(supplierField());
   fireEvent.click(await screen.findByRole('option', { name: /Tech Source BD/ }));
 }
 
 async function chooseProduct(n: number) {
-  fireEvent.focus(within(line(n)).getByRole('combobox', { name: 'Product' }));
+  fireEvent.click(within(line(n)).getByRole('combobox', { name: 'Product' }));
   fireEvent.click(await screen.findByRole('option', { name: /A4Tech OP-720/ }));
 }
 
@@ -123,7 +123,7 @@ describe('PurchaseOrderPage, create mode (IMS-20)', () => {
   it('searches active suppliers only', async () => {
     renderPage();
 
-    fireEvent.focus(supplierField());
+    fireEvent.click(supplierField());
 
     await screen.findByRole('option', { name: /Tech Source BD/ });
     expect(suppliersApi.listSuppliers).toHaveBeenCalledWith({
@@ -149,6 +149,9 @@ describe('PurchaseOrderPage, create mode (IMS-20)', () => {
     ).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
     expect(supplierField()).toHaveFocus();
+    // the list must not open on that focus: it would cover the message under the field
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(suppliersApi.listSuppliers).not.toHaveBeenCalled();
   });
 
   it('refuses an expected date before the order date', async () => {
