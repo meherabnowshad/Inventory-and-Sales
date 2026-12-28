@@ -712,7 +712,7 @@
           "port": "5001",
           "path": ["api", "purchase-orders", "{{purchaseOrderId}}", "order"]
         },
-        "description": "FR-PO-04. Draft to Ordered; the PO is read-only afterwards (try request 27 again: 409). Sending it twice answers 409 INVALID_TRANSITION with from, to and the statuses that are allowed."
+        "description": "FR-PO-04. Draft to Ordered; the PO is read-only afterwards (try request 27 again: 409). Sending it twice answers 409 INVALID_TRANSITION with from, to and the statuses that are allowed. A Draft needs at least one line (422 PURCHASE_ORDER_HAS_NO_LINES), an active supplier (422 SUPPLIER_INACTIVE) and active products (422 PRODUCT_INACTIVE, the message names the SKU): change the supplier or remove the line with request 27, then order again. Cancel (request 30) is still allowed."
       }
     },
     {

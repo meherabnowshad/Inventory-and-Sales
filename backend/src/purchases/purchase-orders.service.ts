@@ -164,6 +164,7 @@ export class PurchaseOrdersService {
         if (target === 'ORDERED') {
           const lines = await tx.purchaseOrderLine.count({ where: { poId: current.id } });
           if (lines === 0) throw noLines();
+          await this.assertStillActive(tx, current.id, current.supplierId);
         }
         await tx.purchaseOrder.update({
           where: { id: current.id },
@@ -173,6 +174,31 @@ export class PurchaseOrdersService {
       }, TX_OPTIONS);
     } catch (e) {
       throw translatePurchaseOrderError(e);
+    }
+  }
+
+  // Order only (BA, 28 Dec 2026): the supplier and every product may have been deactivated after the Draft was saved
+  private async assertStillActive(tx: Prisma.TransactionClient, poId: bigint, supplierId: bigint) {
+    const supplier = await tx.supplier.findUnique({
+      where: { id: supplierId },
+      select: { isActive: true },
+    });
+    if (!supplier?.isActive) {
+      throw new UnprocessableEntityException({
+        code: 'SUPPLIER_INACTIVE',
+        message: 'The supplier is inactive. Choose an active supplier before ordering',
+      });
+    }
+    const inactive = await tx.product.findFirst({
+      where: { isActive: false, poLines: { some: { poId } } },
+      select: { sku: true },
+      orderBy: { id: 'asc' },
+    });
+    if (inactive) {
+      throw new UnprocessableEntityException({
+        code: 'PRODUCT_INACTIVE',
+        message: `Product ${inactive.sku} is inactive. Remove it from the purchase order before ordering`,
+      });
     }
   }
 

@@ -725,6 +725,100 @@ describe('Purchase orders API (IMS-19)', () => {
     });
   });
 
+  // BA answer on 28 Dec 2026: Order must refuse a Draft whose supplier or product went inactive after it was saved
+  describe('order: supplier and products must still be active (IMS-19, BA 28 Dec)', () => {
+    // Own supplier and product per test (phone prefixes 013, 012, 011 are free), so the shared fixtures stay active
+    const phonePrefixes = ['013', '012', '011'];
+    let suppliersMade = 0;
+    const freshSupplier = async () => {
+      const phone = `${phonePrefixes[suppliersMade]}${phoneSuffix}`;
+      suppliersMade += 1;
+      const made = await prisma.supplier.create({
+        data: { name: `${PREFIX} order-check ${suppliersMade}`, phone, createdBy: adminId },
+      });
+      return Number(made.id);
+    };
+    const freshProduct = async (n: string) => {
+      const made = await prisma.product.create({
+        data: {
+          sku: `${PREFIX}-${n}`,
+          name: `${PREFIX} product ${n}`,
+          categoryId,
+          purchasePrice: '10.00',
+          sellingPrice: '20.00',
+          createdBy: adminId,
+        },
+      });
+      return { id: Number(made.id), sku: made.sku };
+    };
+    const deactivateSupplier = (id: number) =>
+      prisma.supplier.update({ where: { id: BigInt(id) }, data: { isActive: false } });
+    const deactivateProduct = (id: number) =>
+      prisma.product.update({ where: { id: BigInt(id) }, data: { isActive: false } });
+
+    it('refuses to order a Draft whose supplier was deactivated later, then orders it after the supplier is changed', async () => {
+      const mine = await freshSupplier();
+      const po = await createPo({ supplierId: mine });
+      await deactivateSupplier(mine);
+
+      const refused = await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(422);
+      expect(refused.body.code).toBe('SUPPLIER_INACTIVE');
+      expect(refused.body.message).toBe(
+        'The supplier is inactive. Choose an active supplier before ordering',
+      );
+      expect((await rowOf(po.id)).status).toBe('DRAFT');
+
+      await as('mitu').patch(`/api/purchase-orders/${po.id}`).send({ supplierId }).expect(200);
+      const ordered = await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(200);
+      expect(ordered.body.status).toBe('ORDERED');
+    });
+
+    it('refuses to order a Draft that has a product deactivated later, naming its SKU, then orders it after the line is removed', async () => {
+      const gone = await freshProduct('D');
+      const po = await createPo({
+        lines: [
+          { productId: productA, quantity: 1, unitCost: 5 },
+          { productId: gone.id, quantity: 2, unitCost: 5 },
+        ],
+      });
+      await deactivateProduct(gone.id);
+
+      const refused = await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(422);
+      expect(refused.body.code).toBe('PRODUCT_INACTIVE');
+      expect(refused.body.message).toBe(
+        `Product ${gone.sku} is inactive. Remove it from the purchase order before ordering`,
+      );
+      expect((await rowOf(po.id)).status).toBe('DRAFT');
+
+      await as('mitu')
+        .patch(`/api/purchase-orders/${po.id}`)
+        .send({ lines: [{ productId: productA, quantity: 1, unitCost: 5 }] })
+        .expect(200);
+      await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(200);
+    });
+
+    it('still cancels such a Draft, and a Cancelled PO is refused as a wrong status move (409), not as inactive (422)', async () => {
+      const mine = await freshSupplier();
+      const po = await createPo({ supplierId: mine });
+      await deactivateSupplier(mine);
+
+      const cancelled = await as('mitu').post(`/api/purchase-orders/${po.id}/cancel`).expect(200);
+      expect(cancelled.body.status).toBe('CANCELLED');
+      const again = await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(409);
+      expect(again.body.code).toBe('INVALID_TRANSITION');
+    });
+
+    it('leaves an Ordered PO alone when its supplier is deactivated later', async () => {
+      const mine = await freshSupplier();
+      const po = await createPo({ supplierId: mine });
+      await as('mitu').post(`/api/purchase-orders/${po.id}/order`).expect(200);
+      await deactivateSupplier(mine);
+
+      const res = await as('mitu').get(`/api/purchase-orders/${po.id}`).expect(200);
+      expect(res.body.status).toBe('ORDERED');
+    });
+  });
+
   describe('two requests at the same moment', () => {
     it('keeps the total equal to the lines when two edits race', async () => {
       const po = await createPo();
