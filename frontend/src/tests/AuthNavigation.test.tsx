@@ -246,3 +246,42 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     });
   });
 });
+
+describe('IMS-20: Purchase orders menu highlight', () => {
+  // The active menu item is the only one with the bold "font-semibold" style
+  const isHighlighted = (name: string) =>
+    screen.getByRole('link', { name }).className.includes('font-semibold');
+
+  const renderSidebarAt = (path: string) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'store_token');
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(STORE_USER));
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Sidebar />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('is highlighted on the new order screen', () => {
+    renderSidebarAt('/purchase-orders/new');
+    expect(isHighlighted('Purchase orders')).toBe(true);
+  });
+
+  it('is highlighted when an existing order is open', () => {
+    renderSidebarAt('/purchase-orders/2675');
+    expect(isHighlighted('Purchase orders')).toBe(true);
+    expect(isHighlighted('Inventory')).toBe(false);
+  });
+
+  it('is not highlighted on another page', () => {
+    renderSidebarAt('/suppliers');
+    expect(isHighlighted('Purchase orders')).toBe(false);
+    expect(isHighlighted('Suppliers')).toBe(true);
+  });
+});
