@@ -1,14 +1,16 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Req } from '@nestjs/common';
 import { AuthUserResponse } from '../auth/auth.service';
 import { UserRole } from '../auth/constants/roles';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
 // Routes /api/purchase-orders. Administrator and Store Staff only (engineering spec, API table).
-// No delete, no list yet (IMS-23), receive comes with IMS-21
+// No delete, no list yet (IMS-23), receive comes with IMS-21.
+// Ids use RawParam: the global pipe would turn 1.0 or 1e1 into a number before ParseIdPipe sees it (IMS-25.4)
 @Controller('purchase-orders')
 @Roles(UserRole.Administrator, UserRole.StoreStaff)
 export class PurchaseOrdersController {
@@ -20,26 +22,26 @@ export class PurchaseOrdersController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIdPipe) id: number) {
+  findOne(@RawParam('id', ParseIdPipe) id: number) {
     return this.purchaseOrdersService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id', ParseIdPipe) id: number, @Body() dto: UpdatePurchaseOrderDto) {
+  update(@RawParam('id', ParseIdPipe) id: number, @Body() dto: UpdatePurchaseOrderDto) {
     return this.purchaseOrdersService.update(id, dto);
   }
 
   // Draft to Ordered. 200, not 201: nothing new is created
   @Post(':id/order')
   @HttpCode(200)
-  order(@Param('id', ParseIdPipe) id: number) {
+  order(@RawParam('id', ParseIdPipe) id: number) {
     return this.purchaseOrdersService.order(id);
   }
 
   // Draft or Ordered to Cancelled
   @Post(':id/cancel')
   @HttpCode(200)
-  cancel(@Param('id', ParseIdPipe) id: number) {
+  cancel(@RawParam('id', ParseIdPipe) id: number) {
     return this.purchaseOrdersService.cancel(id);
   }
 }

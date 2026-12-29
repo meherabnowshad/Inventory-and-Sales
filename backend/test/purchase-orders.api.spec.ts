@@ -866,4 +866,30 @@ describe('Purchase orders API (IMS-19)', () => {
       expect(loser.body.code).toBe('INVALID_TRANSITION');
     }, 30000);
   });
+
+  // BA validation 29 Dec (review of PR #97): the id routes must read the raw text, so 1.0, 1e0 and 1e1 are refused
+  // (the global pipe would turn them into 1, 1 and 10 before ParseIdPipe runs)
+  describe('bad id numbers are refused on every id route (IMS-19, BA validation 29 Dec)', () => {
+    // Read only, so the plain spellings are safe to send
+    it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+      'GET refuses the id %s with 400',
+      async (id) => {
+        await as('mitu').get(`/api/purchase-orders/${id}`).expect(400);
+      },
+    );
+
+    // Spelled from the id of an own Draft: if a bad spelling were accepted it would act on this Draft only
+    it('refuses another spelling of a real id on GET, PATCH, order and cancel, and changes nothing', async () => {
+      const po = await createPo();
+      for (const spelling of [`${po.id}.0`, `${po.id}e0`, `+${po.id}`]) {
+        const url = `/api/purchase-orders/${spelling}`;
+        await as('mitu').get(url).expect(400);
+        await as('mitu').patch(url).send({ expectedDate: null }).expect(400);
+        await as('mitu').post(`${url}/order`).expect(400);
+        await as('mitu').post(`${url}/cancel`).expect(400);
+      }
+      const after = await as('mitu').get(`/api/purchase-orders/${po.id}`).expect(200);
+      expect(after.body).toEqual(po);
+    });
+  });
 });
