@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
   Boxes,
@@ -11,6 +11,7 @@ import {
   PlusCircle,
   Truck,
   Contact,
+  ClipboardList,
   X,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -21,6 +22,8 @@ interface NavItemConfig {
   to: string;
   icon: typeof LayoutDashboard;
   allowedRoles: UserRole[];
+  // Also highlight this item on every page under this path (link target differs from the pages)
+  activePrefix?: string;
 }
 
 // FR-AUTH-07 & SRS Permission Matrix (Section 2)
@@ -56,6 +59,14 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     allowedRoles: ['Administrator', 'Store Staff'],
   },
   {
+    // IMS-20: opens a new order (the list page comes with IMS-23); same roles as the IMS-19 API
+    label: 'Purchase orders',
+    to: '/purchase-orders/new',
+    activePrefix: '/purchase-orders', // highlighted on /purchase-orders/<id> too
+    icon: ClipboardList,
+    allowedRoles: ['Administrator', 'Store Staff'],
+  },
+  {
     label: 'Customers',
     to: '/customers',
     icon: Contact,
@@ -85,6 +96,7 @@ interface SidebarProps {
 export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
 
   // FR-AUTH-07: Filter items outside the role
   const visibleNavItems = ALL_NAV_ITEMS.filter((item) =>
@@ -152,6 +164,9 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         </p>
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
+          const underPrefix =
+            item.activePrefix !== undefined &&
+            (pathname === item.activePrefix || pathname.startsWith(`${item.activePrefix}/`));
           return (
             <NavLink
               key={item.to}
@@ -160,7 +175,7 @@ export function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               onClick={onClose} // small screens: close the menu after choosing a page
               className={({ isActive }) =>
                 `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  isActive
+                  isActive || underPrefix
                     ? 'bg-gradient-to-r from-zinc-800 to-zinc-850 text-white shadow-sm border border-zinc-700/80 font-semibold'
                     : 'text-zinc-400 hover:bg-zinc-900/80 hover:text-zinc-100'
                 }`

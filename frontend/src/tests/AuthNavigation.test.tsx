@@ -114,6 +114,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Staff' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Purchase orders' })).toBeInTheDocument();
   });
 
   it('Sales Staff menu hides Dashboard and displays Sales and Inventory (FR-AUTH-07 Gherkin)', () => {
@@ -133,6 +134,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.queryByRole('link', { name: 'Staff' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Suppliers' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Purchase orders' })).not.toBeInTheDocument();
     // Sales staff sees Sales and Inventory
     expect(screen.getByRole('link', { name: /sales & orders/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
@@ -156,6 +158,7 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
     expect(screen.getByRole('link', { name: 'New product' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /inventory/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Suppliers' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Purchase orders' })).toBeInTheDocument();
   });
 
   it('shows No Access when Sales Staff opens the suppliers URL directly (IMS-15)', () => {
@@ -241,5 +244,44 @@ describe('IMS-06.3: Role-Based Navigation & No-Access Screen (FR-AUTH-07)', () =
       expect(localStorage.getItem(TOKEN_STORAGE_KEY)).toBeNull();
       expect(localStorage.getItem(USER_STORAGE_KEY)).toBeNull();
     });
+  });
+});
+
+describe('IMS-20: Purchase orders menu highlight', () => {
+  // The active menu item is the only one with the bold "font-semibold" style
+  const isHighlighted = (name: string) =>
+    screen.getByRole('link', { name }).className.includes('font-semibold');
+
+  const renderSidebarAt = (path: string) => {
+    localStorage.setItem(TOKEN_STORAGE_KEY, 'store_token');
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(STORE_USER));
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <AuthProvider>
+          <Sidebar />
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('is highlighted on the new order screen', () => {
+    renderSidebarAt('/purchase-orders/new');
+    expect(isHighlighted('Purchase orders')).toBe(true);
+  });
+
+  it('is highlighted when an existing order is open', () => {
+    renderSidebarAt('/purchase-orders/2675');
+    expect(isHighlighted('Purchase orders')).toBe(true);
+    expect(isHighlighted('Inventory')).toBe(false);
+  });
+
+  it('is not highlighted on another page', () => {
+    renderSidebarAt('/suppliers');
+    expect(isHighlighted('Purchase orders')).toBe(false);
+    expect(isHighlighted('Suppliers')).toBe(true);
   });
 });

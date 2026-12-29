@@ -9,7 +9,7 @@ import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
 // Routes /api/purchase-orders. Administrator and Store Staff only (engineering spec, API table).
-// No delete, no list yet (IMS-23), receive comes with IMS-21.
+// No delete or list yet (IMS-23); receive is done (IMS-21).
 // Ids use RawParam: the global pipe would turn 1.0 or 1e1 into a number before ParseIdPipe sees it (IMS-25.4)
 @Controller('purchase-orders')
 @Roles(UserRole.Administrator, UserRole.StoreStaff)
@@ -43,5 +43,12 @@ export class PurchaseOrdersController {
   @HttpCode(200)
   cancel(@RawParam('id', ParseIdPipe) id: number) {
     return this.purchaseOrdersService.cancel(id);
+  }
+
+  // Ordered to Received
+  @Post(':id/receive')
+  @HttpCode(200)
+  receive(@RawParam('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
+    return this.purchaseOrdersService.receive(id, BigInt(req.user.id));
   }
 }

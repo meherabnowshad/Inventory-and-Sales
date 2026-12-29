@@ -14,6 +14,7 @@ import { NewProductPage } from './pages/NewProductPage';
 import { EditProductPage } from './pages/EditProductPage';
 import { SuppliersPage } from './pages/SuppliersPage';
 import { CustomersPage } from './pages/CustomersPage';
+import { PurchaseOrderPage } from './pages/PurchaseOrderPage';
 
 export function App() {
   return (
@@ -59,6 +60,13 @@ export function App() {
               {/* IMS-15: suppliers for the roles that purchase (Administrator, Store Staff), as in the IMS-14 API */}
               <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
                 <Route path="suppliers" element={<SuppliersPage />} />
+              </Route>
+
+              {/* IMS-20: purchase orders for the roles that purchase (Administrator, Store Staff), as in the IMS-19 API.
+                  No list page until IMS-23, so "new" comes first and an order opens at /purchase-orders/:id */}
+              <Route element={<ProtectedRoute allowedRoles={['Administrator', 'Store Staff']} />}>
+                <Route path="purchase-orders/new" element={<PurchaseOrderPage />} />
+                <Route path="purchase-orders/:id" element={<PurchaseOrderPage />} />
               </Route>
 
               {/* IMS-17: customers for Administrator and Sales Staff, as in the IMS-16 API */}

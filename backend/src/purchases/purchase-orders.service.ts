@@ -17,6 +17,7 @@ import {
   noLines,
   notEditable,
   translatePurchaseOrderError,
+  translateReceiveError,
 } from './purchase-order-errors';
 import { assertTransition } from './purchase-order-status';
 import { lineTotal, purchaseOrderTotal } from './purchase-order-totals';
@@ -37,8 +38,8 @@ const NUMBER_ATTEMPTS = 3;
 
 const toDay = (value: string) => new Date(`${value}T00:00:00.000Z`);
 
-// Business rules for purchase orders (FR-PO-01 to 04), used by purchase-orders.controller.ts.
-// Receiving a PO is IMS-21, the list and search is IMS-23
+// Business rules for purchase orders (FR-PO-01 to 05), used by purchase-orders.controller.ts.
+// Receiving is done (IMS-21), the list and search is IMS-23
 @Injectable()
 export class PurchaseOrdersService {
   private readonly logger = new Logger(PurchaseOrdersService.name);
@@ -147,13 +148,61 @@ export class PurchaseOrdersService {
     }
   }
 
-  // POST /:id/order and /:id/cancel (FR-PO-04). RECEIVED is IMS-21
+  // POST /:id/order and /:id/cancel (FR-PO-04)
   order(id: number) {
     return this.move(id, 'ORDERED');
   }
 
   cancel(id: number) {
     return this.move(id, 'CANCELLED');
+  }
+
+  // POST /:id/receive (FR-PO-05)
+  async receive(id: number, receivedBy: bigint) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const current = await this.lockHeader(tx, BigInt(id));
+        assertTransition(current.status, 'RECEIVED');
+
+        const lines = await tx.purchaseOrderLine.findMany({
+          where: { poId: current.id },
+          select: { productId: true, quantity: true },
+          orderBy: { productId: 'asc' },
+        });
+        for (const line of lines) {
+          const updated = await tx.product.update({
+            where: { id: line.productId },
+            data: { stockQty: { increment: line.quantity } },
+            select: { stockQty: true },
+          });
+          await tx.stockMovement.create({
+            data: {
+              productId: line.productId,
+              type: 'RECEIPT',
+              quantity: line.quantity,
+              stockBefore: updated.stockQty - line.quantity,
+              stockAfter: updated.stockQty,
+              refType: 'PURCHASE_ORDER',
+              refId: current.id,
+              userId: receivedBy,
+            },
+          });
+        }
+
+        await tx.purchaseOrder.update({
+          where: { id: current.id },
+          data: {
+            status: 'RECEIVED',
+            receivedBy,
+            receivedAt: new Date(),
+            updatedAt: new Date(),
+          },
+        });
+        return this.load(tx, current.id);
+      }, TX_OPTIONS);
+    } catch (e) {
+      throw translateReceiveError(e);
+    }
   }
 
   private async move(id: number, target: 'ORDERED' | 'CANCELLED') {
