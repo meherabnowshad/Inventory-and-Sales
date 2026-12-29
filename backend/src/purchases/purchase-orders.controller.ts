@@ -2,13 +2,14 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, Req } from '@nestj
 import { AuthUserResponse } from '../auth/auth.service';
 import { UserRole } from '../auth/constants/roles';
 import { Roles } from '../auth/decorators/roles.decorator';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 import { PurchaseOrdersService } from './purchase-orders.service';
 
 // Routes /api/purchase-orders. Administrator and Store Staff only (engineering spec, API table).
-// No delete, no list yet (IMS-23), receive comes with IMS-21
+// No delete or list yet (IMS-23); receive is done (IMS-21)
 @Controller('purchase-orders')
 @Roles(UserRole.Administrator, UserRole.StoreStaff)
 export class PurchaseOrdersController {
@@ -41,5 +42,12 @@ export class PurchaseOrdersController {
   @HttpCode(200)
   cancel(@Param('id', ParseIdPipe) id: number) {
     return this.purchaseOrdersService.cancel(id);
+  }
+
+  // Ordered to Received
+  @Post(':id/receive')
+  @HttpCode(200)
+  receive(@RawParam('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
+    return this.purchaseOrdersService.receive(id, BigInt(req.user.id));
   }
 }
