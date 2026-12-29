@@ -519,14 +519,15 @@ describe('Purchase order receive (IMS-21)', () => {
     }, 30_000);
 
     it('maps stock overflow to 422 without changing the Ordered PO', async () => {
-      const product = await makeProduct(2147483000);
-      const po = await orderedPo([{ productId: product.id, quantity: 1000 }]);
+      const product = await makeProduct(1);
+      // These values exceed the stock integer limit while keeping the PO total within Decimal(12,2).
+      const po = await orderedPo([{ productId: product.id, quantity: 2147483647, unitCost: 0.01 }]);
       const response = await as('sadia').post(`/api/purchase-orders/${po.id}/receive`).expect(422);
 
       expect(response.body.code).toBe('STOCK_QUANTITY_TOO_LARGE');
       expect(
         (await prisma.product.findUniqueOrThrow({ where: { id: BigInt(product.id) } })).stockQty,
-      ).toBe(2147483000);
+      ).toBe(1);
       expect(await movementsOf(po.id)).toEqual([]);
       expect(await rowOf(po.id)).toMatchObject({
         status: 'ORDERED',
