@@ -21,6 +21,9 @@ describe('ParseInt32IdPipe', () => {
     '99999999999999999999',
     'abc',
     '1.5',
+    '1.0',
+    '1e0',
+    '1e1',
     '',
     ' 5',
   ])('refuses %j with 400', (value) => {

@@ -213,6 +213,23 @@ describe('Product DTO validation (IMS-10)', () => {
       await expect(parse({ q: 'a'.repeat(120) })).resolves.toBeDefined();
     });
 
+    it('continues accepting digit strings with leading zeroes', async () => {
+      await expect(parse({ categoryId: '01', page: '01', pageSize: '01' })).resolves.toMatchObject({
+        categoryId: 1,
+        page: 1,
+        pageSize: 1,
+      });
+    });
+
+    it.each(['categoryId', 'page', 'pageSize'] as const)(
+      'rejects non-digit numeric strings for %s',
+      async (field) => {
+        for (const value of ['1.0', '1e0', '1e1', '1.5', '+1', ' 1', '1 ', '0x1', 'abc', '']) {
+          expect(await messagesOf(parse({ [field]: value }))).toContain(field);
+        }
+      },
+    );
+
     it('the old name "size" is not a parameter any more: dropped, pageSize stays 20', async () => {
       const dto = await parse({ size: '5' });
       expect(dto).not.toHaveProperty('size');

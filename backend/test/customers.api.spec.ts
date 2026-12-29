@@ -113,6 +113,26 @@ describe('Customers API (IMS-16 | FR-CUS-01 to 03)', () => {
     }
   });
 
+  it.each(['1.0', '1e0', '1e1', '1.5', '+1', '0', 'abc'])(
+    'rejects non-whole customer id "%s" for GET and PATCH',
+    async (id) => {
+      const response = await as('sadia').get(`/api/customers/${id}`);
+
+      expect(response.status).toBe(400);
+      expect(response.body.message).toMatch(/id.*whole number/i);
+
+      const patch = await as('sadia').patch(`/api/customers/${id}`).send({ name: 'Invalid ID' });
+      expect(patch.status).toBe(400);
+      expect(patch.body.message).toMatch(/id.*whole number/i);
+    },
+  );
+
+  it('accepts the digit-only id of the existing customer fixture', async () => {
+    const response = await as('sadia').get(`/api/customers/${customerId}`);
+    expect(response.status).toBe(200);
+    expect(response.body.id).toBe(customerId);
+  });
+
   it('refuses a duplicate phone, then offers reactivation once inactive', async () => {
     await as('sadia')
       .post('/api/customers')

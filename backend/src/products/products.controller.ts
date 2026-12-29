@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Post, Query, Req } from '@nestjs/common';
+import { RawParam } from '../common/decorators/raw-param.decorator';
 import { ParseIdPipe } from '../common/pipes/parse-id.pipe';
 import { AuthUserResponse } from '../auth/auth.service';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -30,14 +31,14 @@ export class ProductsController {
 
   // Read by all roles; Sales Staff gets no purchase price (BA decision on IMS-12)
   @Get(':id')
-  findOne(@Param('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
+  findOne(@RawParam('id', ParseIdPipe) id: number, @Req() req: { user: AuthUserResponse }) {
     return this.productsService.findOne(id, req.user.role);
   }
 
   @Patch(':id')
   @Roles(UserRole.Administrator, UserRole.StoreStaff)
   update(
-    @Param('id', ParseIdPipe) id: number,
+    @RawParam('id', ParseIdPipe) id: number,
     @Body() dto: UpdateProductDto,
     @Req() req: { user: AuthUserResponse },
   ) {
