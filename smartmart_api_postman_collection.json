@@ -615,7 +615,7 @@
           "port": "5001",
           "path": ["api", "purchase-orders"]
         },
-        "description": "FR-PO-01, FR-PO-02. Administrator and Store Staff only (Sales Staff 403, no token 401). Needs supplierId, orderDate (YYYY-MM-DD) and at least one line; each line has productId, a whole quantity above 0 and a unitCost above 0 (smallest 0.01, 2 decimals). Set supplierId, productId and productId2 in the collection variables to ids that exist on your database first. Answers 201 with the Draft, its PO number (PO-2026-000004 style), lines and total, and saves the id in {{purchaseOrderId}} for requests 26 to 30. The server sets status, total and poNumber; they are ignored in the body.",
+        "description": "FR-PO-01, FR-PO-02. Administrator and Store Staff only (Sales Staff 403, no token 401). Needs supplierId, orderDate (YYYY-MM-DD) and at least one line; each line has productId, a whole quantity above 0 and a unitCost above 0 (smallest 0.01, 2 decimals). Set supplierId, productId and productId2 in the collection variables to ids that exist on your database first. Answers 201 with the Draft, its PO number (PO-2026-000004 style), lines and total, and saves the id in {{purchaseOrderId}} for requests 26 to 31. The server sets status, total and poNumber; they are ignored in the body.",
         "body": {
           "mode": "raw",
           "raw": "{\n  \"supplierId\": {{supplierId}},\n  \"orderDate\": \"2026-12-28\",\n  \"expectedDate\": \"2027-01-05\",\n  \"lines\": [\n    { \"productId\": {{productId}}, \"quantity\": 50, \"unitCost\": 700 },\n    { \"productId\": {{productId2}}, \"quantity\": 2, \"unitCost\": 12.5 }\n  ]\n}"
@@ -727,7 +727,22 @@
           "port": "5001",
           "path": ["api", "purchase-orders", "{{purchaseOrderId}}", "cancel"]
         },
-        "description": "FR-PO-04. Draft or Ordered to Cancelled. A Cancelled or Received PO answers 409 INVALID_TRANSITION. Receiving a PO is IMS-21."
+        "description": "FR-PO-04. Draft or Ordered to Cancelled. A Cancelled or Received PO answers 409 INVALID_TRANSITION."
+      }
+    },
+    {
+      "name": "31. Receive purchase order - IMS-21",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:5001/api/purchase-orders/{{purchaseOrderId}}/receive",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "5001",
+          "path": ["api", "purchase-orders", "{{purchaseOrderId}}", "receive"]
+        },
+        "description": "FR-PO-05. Ordered to Received in one transaction. Administrator or Store Staff only (Sales Staff 403). Adds each line quantity to stock and writes one RECEIPT movement per line. Answers 200 with status RECEIVED, receivedBy and receivedAt. 409 INVALID_TRANSITION if the PO is not Ordered, including a second receive; 404 for an unknown id; 400 for a malformed id; 422 STOCK_QUANTITY_TOO_LARGE if stock exceeds the integer limit. Whole order only; no partial receipt."
       }
     }
   ]
