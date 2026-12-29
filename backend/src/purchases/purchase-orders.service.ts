@@ -17,6 +17,7 @@ import {
   noLines,
   notEditable,
   translatePurchaseOrderError,
+  translateReceiveError,
 } from './purchase-order-errors';
 import { assertTransition } from './purchase-order-status';
 import { lineTotal, purchaseOrderTotal } from './purchase-order-totals';
@@ -200,7 +201,7 @@ export class PurchaseOrdersService {
         return this.load(tx, current.id);
       }, TX_OPTIONS);
     } catch (e) {
-      throw translatePurchaseOrderError(e);
+      throw translateReceiveError(e);
     }
   }
 

@@ -7,7 +7,11 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { isPoNumberTaken, translatePurchaseOrderError } from './purchase-order-errors';
+import {
+  isPoNumberTaken,
+  translatePurchaseOrderError,
+  translateReceiveError,
+} from './purchase-order-errors';
 
 // Text Prisma 5.22 puts in the error when a PostgreSQL trigger refuses a change (seen against the local database)
 const triggerError = (sqlState: string, message: string) =>
@@ -64,31 +68,6 @@ describe('translatePurchaseOrderError (IMS-19: database refusal becomes 409, nev
     });
   });
 
-  it('maps an integer out-of-range SQLSTATE to STOCK_QUANTITY_TOO_LARGE', () => {
-    const result = translatePurchaseOrderError(triggerError('22003', 'integer out of range'));
-    expect(result).toBeInstanceOf(UnprocessableEntityException);
-    expect((result as UnprocessableEntityException).getResponse()).toEqual({
-      code: 'STOCK_QUANTITY_TOO_LARGE',
-      message:
-        'Receiving this order would make the stock of a product larger than the system can hold',
-    });
-  });
-
-  it('maps Prisma P2020 to STOCK_QUANTITY_TOO_LARGE', () => {
-    const result = translatePurchaseOrderError(
-      new Prisma.PrismaClientKnownRequestError('value out of range', {
-        code: 'P2020',
-        clientVersion: '5.22.0',
-      }),
-    );
-    expect(result).toBeInstanceOf(UnprocessableEntityException);
-    expect((result as UnprocessableEntityException).getResponse()).toEqual({
-      code: 'STOCK_QUANTITY_TOO_LARGE',
-      message:
-        'Receiving this order would make the stock of a product larger than the system can hold',
-    });
-  });
-
   it('answers 503 "busy, try again" for a lock wait timeout (P2028), a conflict (P2034) and a deadlock (40P01)', () => {
     const errors = [
       new Prisma.PrismaClientKnownRequestError('timeout', {
@@ -124,6 +103,11 @@ describe('translatePurchaseOrderError (IMS-19: database refusal becomes 409, nev
     });
   });
 
+  it('leaves an integer out-of-range SQLSTATE unchanged', () => {
+    const error = triggerError('22003', 'integer out of range');
+    expect(translatePurchaseOrderError(error)).toBe(error);
+  });
+
   it('leaves a raw query error with another SQLSTATE unchanged', () => {
     const rawOther = new Prisma.PrismaClientKnownRequestError('Raw query failed', {
       code: 'P2010',
@@ -140,6 +124,46 @@ describe('translatePurchaseOrderError (IMS-19: database refusal becomes 409, nev
     expect(translatePurchaseOrderError(other)).toBe(other);
     const otherState = triggerError('42883', 'function does not exist');
     expect(translatePurchaseOrderError(otherState)).toBe(otherState);
+  });
+});
+
+describe('translateReceiveError (IMS-21 stock overflow)', () => {
+  it('maps an integer out-of-range SQLSTATE to STOCK_QUANTITY_TOO_LARGE', () => {
+    const result = translateReceiveError(triggerError('22003', 'integer out of range'));
+    expect(result).toBeInstanceOf(UnprocessableEntityException);
+    expect((result as UnprocessableEntityException).getResponse()).toEqual({
+      code: 'STOCK_QUANTITY_TOO_LARGE',
+      message:
+        'Receiving this order would make the stock of a product larger than the system can hold',
+    });
+  });
+
+  it('maps Prisma P2020 to STOCK_QUANTITY_TOO_LARGE', () => {
+    const result = translateReceiveError(
+      new Prisma.PrismaClientKnownRequestError('value out of range', {
+        code: 'P2020',
+        clientVersion: '5.22.0',
+      }),
+    );
+    expect(result).toBeInstanceOf(UnprocessableEntityException);
+    expect((result as UnprocessableEntityException).getResponse()).toEqual({
+      code: 'STOCK_QUANTITY_TOO_LARGE',
+      message:
+        'Receiving this order would make the stock of a product larger than the system can hold',
+    });
+  });
+
+  it('delegates a status-trigger error to INVALID_TRANSITION', () => {
+    const result = translateReceiveError(
+      triggerError('23514', 'Invalid purchase order status change: ORDERED -> DRAFT (order PO-1)'),
+    );
+    expect(result).toBeInstanceOf(ConflictException);
+    expect((result as ConflictException).getResponse()).toEqual({
+      code: 'INVALID_TRANSITION',
+      message: 'Cannot transition purchase order from ORDERED to DRAFT',
+      from: 'ORDERED',
+      to: 'DRAFT',
+    });
   });
 });
 

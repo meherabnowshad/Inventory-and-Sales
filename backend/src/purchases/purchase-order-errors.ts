@@ -56,12 +56,6 @@ export function translatePurchaseOrderError(e: unknown): unknown {
   if (e instanceof HttpException) return e;
 
   const db = databaseText(e);
-  if (
-    db?.sqlState === '22003' ||
-    (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2020')
-  ) {
-    return new UnprocessableEntityException(STOCK_QUANTITY_TOO_LARGE);
-  }
   if (db?.sqlState === '23514') {
     if (NOT_EDITABLE_TEXT.test(db.text)) return notEditable();
     const move = BAD_STATUS_TEXT.exec(db.text);
@@ -100,6 +94,17 @@ export function translatePurchaseOrderError(e: unknown): unknown {
     });
   }
   return e;
+}
+
+export function translateReceiveError(e: unknown): unknown {
+  const db = databaseText(e);
+  if (
+    db?.sqlState === '22003' ||
+    (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2020')
+  ) {
+    return new UnprocessableEntityException(STOCK_QUANTITY_TOO_LARGE);
+  }
+  return translatePurchaseOrderError(e);
 }
 
 export const noLines = (): UnprocessableEntityException =>
