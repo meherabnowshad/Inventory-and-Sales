@@ -14,6 +14,10 @@ const logger = new Logger('PurchaseOrders');
 // What the purchase order triggers (migrations 20261215 to 20261218) say when they refuse a change
 const NOT_EDITABLE_TEXT = /can only be changed while the order is DRAFT/;
 const BAD_STATUS_TEXT = /Invalid purchase order status change: (\w+) -> (\w+)/;
+const STOCK_QUANTITY_TOO_LARGE = {
+  code: 'STOCK_QUANTITY_TOO_LARGE',
+  message: 'Receiving this order would make the stock of a product larger than the system can hold',
+};
 
 export const notEditable = (): ConflictException =>
   new ConflictException({
@@ -52,6 +56,12 @@ export function translatePurchaseOrderError(e: unknown): unknown {
   if (e instanceof HttpException) return e;
 
   const db = databaseText(e);
+  if (
+    db?.sqlState === '22003' ||
+    (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2020')
+  ) {
+    return new UnprocessableEntityException(STOCK_QUANTITY_TOO_LARGE);
+  }
   if (db?.sqlState === '23514') {
     if (NOT_EDITABLE_TEXT.test(db.text)) return notEditable();
     const move = BAD_STATUS_TEXT.exec(db.text);

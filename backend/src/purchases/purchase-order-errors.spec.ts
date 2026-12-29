@@ -4,6 +4,7 @@ import {
   ConflictException,
   NotFoundException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isPoNumberTaken, translatePurchaseOrderError } from './purchase-order-errors';
@@ -60,6 +61,31 @@ describe('translatePurchaseOrderError (IMS-19: database refusal becomes 409, nev
     expect((result as BadRequestException).getResponse()).toMatchObject({
       code: 'REFERENCE_NOT_FOUND',
       message: expect.stringContaining('supplier, product or user'),
+    });
+  });
+
+  it('maps an integer out-of-range SQLSTATE to STOCK_QUANTITY_TOO_LARGE', () => {
+    const result = translatePurchaseOrderError(triggerError('22003', 'integer out of range'));
+    expect(result).toBeInstanceOf(UnprocessableEntityException);
+    expect((result as UnprocessableEntityException).getResponse()).toEqual({
+      code: 'STOCK_QUANTITY_TOO_LARGE',
+      message:
+        'Receiving this order would make the stock of a product larger than the system can hold',
+    });
+  });
+
+  it('maps Prisma P2020 to STOCK_QUANTITY_TOO_LARGE', () => {
+    const result = translatePurchaseOrderError(
+      new Prisma.PrismaClientKnownRequestError('value out of range', {
+        code: 'P2020',
+        clientVersion: '5.22.0',
+      }),
+    );
+    expect(result).toBeInstanceOf(UnprocessableEntityException);
+    expect((result as UnprocessableEntityException).getResponse()).toEqual({
+      code: 'STOCK_QUANTITY_TOO_LARGE',
+      message:
+        'Receiving this order would make the stock of a product larger than the system can hold',
     });
   });
 
