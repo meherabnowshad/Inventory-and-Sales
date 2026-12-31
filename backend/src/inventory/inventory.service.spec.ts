@@ -56,6 +56,7 @@ describe('InventoryService current stock (IMS-25)', () => {
       sku: string;
       name: string;
       categoryId: number;
+      purchasePrice: string;
       stockQty: number;
       minStock: number;
       isActive: boolean;
@@ -65,6 +66,7 @@ describe('InventoryService current stock (IMS-25)', () => {
     sku: 'KB-K120',
     name: 'Keyboard',
     categoryId: 7,
+    purchasePrice: '700.00',
     stockQty: 4,
     minStock: 5,
     isActive: true,
@@ -72,21 +74,32 @@ describe('InventoryService current stock (IMS-25)', () => {
     ...overrides,
   });
 
-  const setup = (rows = [stockRow()], detail = rows[0]) => {
+  const LAST_MOVEMENT_DATE = new Date('2026-12-30T10:00:00.000Z');
+
+  const setup = (
+    rows = [stockRow()],
+    detail = rows[0],
+    lastMovements: { productId: bigint; _max: { createdAt: Date | null } }[] = [
+      { productId: 41n, _max: { createdAt: LAST_MOVEMENT_DATE } },
+    ],
+  ) => {
     const findMany = vi.fn().mockResolvedValue(rows);
     const count = vi.fn().mockResolvedValue(rows.length);
     const findUnique = vi.fn().mockResolvedValue(detail);
+    const groupBy = vi.fn().mockResolvedValue(lastMovements);
     const transaction = vi
       .fn()
       .mockImplementation((queries: Promise<unknown>[]) => Promise.all(queries));
     const prisma = {
       product: { findMany, findUnique, count, fields: { minStock: MIN_STOCK_REF } },
+      stockMovement: { groupBy },
       $transaction: transaction,
     };
     return {
       service: new InventoryService(prisma as never),
       findMany,
       findUnique,
+      groupBy,
       transaction,
     };
   };
@@ -100,7 +113,7 @@ describe('InventoryService current stock (IMS-25)', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each([UserRole.Administrator, UserRole.StoreStaff])(
-    '%s receives isActive and only the stock fields',
+    '%s receives isActive, stockValue, lastMovementAt and no raw prices',
     async (role) => {
       const { service } = setup([stockRow()]);
       const result = await list(service, {}, role);
@@ -114,6 +127,8 @@ describe('InventoryService current stock (IMS-25)', () => {
         stockQty: 4,
         minStock: 5,
         lowStock: true,
+        lastMovementAt: LAST_MOVEMENT_DATE.toISOString(),
+        stockValue: '2800.00',
         isActive: true,
       });
       expect(result.items[0]).not.toHaveProperty('purchasePrice');
@@ -122,15 +137,29 @@ describe('InventoryService current stock (IMS-25)', () => {
     },
   );
 
-  it('omits isActive for Sales Staff', async () => {
+  it('omits isActive and stockValue for Sales Staff', async () => {
     const { service } = setup([stockRow()]);
 
     const result = await list(service, {}, UserRole.SalesStaff);
 
     expect(result.items[0]).not.toHaveProperty('isActive');
+    expect(result.items[0]).not.toHaveProperty('stockValue');
     expect(result.items[0]).not.toHaveProperty('purchasePrice');
     expect(result.items[0]).not.toHaveProperty('sellingPrice');
     expect(result.items[0]).not.toHaveProperty('warnings');
+    expect(result.items[0].lastMovementAt).toBe(LAST_MOVEMENT_DATE.toISOString());
+  });
+
+  it('returns null lastMovementAt when a product has no movements and escapes LIKE wildcards', async () => {
+    const { service, findMany } = setup([stockRow({ id: 99n })], stockRow({ id: 99n }), []);
+
+    const result = await list(service, { q: '50%_off\\x' });
+
+    expect(result.items[0].lastMovementAt).toBeNull();
+    expect(findMany.mock.calls[0][0].where.OR).toEqual([
+      { name: { contains: '50\\%\\_off\\\\x', mode: 'insensitive' } },
+      { sku: { contains: '50\\%\\_off\\\\x', mode: 'insensitive' } },
+    ]);
   });
 
   it('marks stock equal to minStock as not low and stock one below as low', async () => {
