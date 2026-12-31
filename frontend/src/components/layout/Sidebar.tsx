@@ -41,6 +41,13 @@ const ALL_NAV_ITEMS: NavItemConfig[] = [
     allowedRoles: ['Administrator', 'Sales Staff', 'Store Staff'],
   },
   {
+    // IMS-26 | FR-INV-02: read-only current stock list for all three roles
+    label: 'Stock list',
+    to: '/stock',
+    icon: Layers,
+    allowedRoles: ['Administrator', 'Sales Staff', 'Store Staff'],
+  },
+  {
     label: 'New product',
     to: '/products/new',
     icon: PlusCircle,

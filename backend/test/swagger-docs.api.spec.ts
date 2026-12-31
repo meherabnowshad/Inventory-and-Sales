@@ -97,6 +97,37 @@ describe('API documentation page', () => {
     }
   });
 
+  // Routes like /api/purchase-orders/{id} read the id with RawParam, which Swagger does not detect:
+  // the page showed "No parameters" and the id could not be typed (bug found by TC-POA-017)
+  it('lists every {name} of a route path as a path parameter', async () => {
+    const http = await startApp('true');
+    const { paths } = (await http.get('/api/docs-json')).body;
+
+    const missing: string[] = [];
+    for (const [path, methods] of Object.entries(paths as Record<string, object>)) {
+      const names = [...path.matchAll(/\{(\w+)\}/g)].map((match) => match[1]);
+      for (const [method, operation] of Object.entries(methods)) {
+        const listed = (operation.parameters ?? [])
+          .filter((p: { in: string }) => p.in === 'path')
+          .map((p: { name: string }) => p.name);
+        for (const name of names.filter((n) => !listed.includes(n))) {
+          missing.push(`${method.toUpperCase()} ${path} has no "${name}" parameter`);
+        }
+      }
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it('shows the id as a required whole number', async () => {
+    const http = await startApp('true');
+    const { paths } = (await http.get('/api/docs-json')).body;
+
+    const id = paths['/api/purchase-orders/{id}'].get.parameters.find(
+      (p: { name: string }) => p.name === 'id',
+    );
+    expect(id).toMatchObject({ in: 'path', required: true, schema: { type: 'integer' } });
+  });
+
   // These two are public to the guard, but still answer 401 without a token
   it('says which token refresh and logout need', async () => {
     const http = await startApp('true');
@@ -225,7 +256,7 @@ describe('API documentation page', () => {
       createUser: ['email*', 'name*', 'role*', 'temporaryPassword*', 'username*'],
       updateUser: ['email', 'isActive', 'name', 'role'],
       listUsers: ['page', 'q', 'role', 'size', 'status'],
-      listStock: ['categoryId', 'lowStock', 'page', 'pageSize', 'status'],
+      listStock: ['categoryId', 'lowStock', 'page', 'pageSize', 'q', 'status'],
       login: ['password*', 'username', 'usernameOrEmail'],
       refresh: ['refreshToken'],
     });

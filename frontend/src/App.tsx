@@ -5,6 +5,7 @@ import { ProtectedRoute } from './components/auth/ProtectedRoute';
 import { MainLayout } from './components/layout/MainLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { InventoryPage } from './pages/InventoryPage';
+import { StockListPage } from './pages/StockListPage';
 import { SalesPage } from './pages/SalesPage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
@@ -33,13 +34,14 @@ export function App() {
                 <Route path="staff" element={<StaffPage />} />
               </Route>
 
-              {/* All Roles: Inventory (Admin, Sales Staff, Store Staff) */}
+              {/* All Roles: Inventory & Stock list (Admin, Sales Staff, Store Staff) */}
               <Route
                 element={
                   <ProtectedRoute allowedRoles={['Administrator', 'Sales Staff', 'Store Staff']} />
                 }
               >
                 <Route path="inventory" element={<InventoryPage />} />
+                <Route path="stock" element={<StockListPage />} />
               </Route>
 
               {/* Product creation is limited to roles allowed to write products */}
