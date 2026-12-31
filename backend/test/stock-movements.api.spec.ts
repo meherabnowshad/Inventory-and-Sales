@@ -93,7 +93,7 @@ describe('Stock movement ledger API (IMS-27)', () => {
           stockBefore: 0,
           stockAfter: 10,
           refType: 'PURCHASE_ORDER',
-          refId: 1n,
+          refId: 0n,
           userId: storeUserId,
           createdAt: new Date('2026-12-09T18:00:00.000Z'),
         },
@@ -106,7 +106,7 @@ describe('Stock movement ledger API (IMS-27)', () => {
           stockBefore: 10,
           stockAfter: 7,
           refType: 'SALES_INVOICE',
-          refId: 2n,
+          refId: 0n,
           userId: adminUserId,
           createdAt: new Date('2026-12-10T17:59:59.000Z'),
         },
@@ -119,7 +119,7 @@ describe('Stock movement ledger API (IMS-27)', () => {
           stockBefore: 7,
           stockAfter: 5,
           refType: 'ADJUSTMENT',
-          refId: 3n,
+          refId: 0n,
           reason: 'DAMAGED',
           note: 'Box crushed during unloading',
           userId: adminUserId,
@@ -136,7 +136,7 @@ describe('Stock movement ledger API (IMS-27)', () => {
           stockBefore: 0,
           stockAfter: 4,
           refType: 'PURCHASE_ORDER',
-          refId: 4n,
+          refId: 0n,
           userId: storeUserId,
           createdAt: new Date('2026-12-10T12:00:00.000Z'),
         },
@@ -212,7 +212,7 @@ describe('Stock movement ledger API (IMS-27)', () => {
       stockBefore: 7,
       stockAfter: 5,
       refType: 'ADJUSTMENT',
-      refId: 3,
+      refId: 0,
       reason: 'DAMAGED',
       note: 'Box crushed during unloading',
       userId: Number(adminUserId),
@@ -246,6 +246,27 @@ describe('Stock movement ledger API (IMS-27)', () => {
       ledgerSum: 5,
       isReconciled: true,
     });
+  });
+
+  it('supports filtering with only from or only to', async () => {
+    const fromOnly = await http()
+      .get(`/api/stock-movements?productId=${productAId}&from=2026-12-11`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(fromOnly.status).toBe(200);
+    expect(fromOnly.body.total).toBe(1);
+    expect(fromOnly.body.items[0].type).toBe('ADJUSTMENT');
+    expect(fromOnly.body.filteredSum).toBe(-2);
+
+    const toOnly = await http()
+      .get(`/api/stock-movements?productId=${productAId}&to=2026-12-10`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(toOnly.status).toBe(200);
+    expect(toOnly.body.total).toBe(2);
+    expect(toOnly.body.items.map((item: { type: string }) => item.type)).toEqual([
+      'SALE',
+      'RECEIPT',
+    ]);
+    expect(toOnly.body.filteredSum).toBe(7);
   });
 
   it('filters by movement type and userId', async () => {
