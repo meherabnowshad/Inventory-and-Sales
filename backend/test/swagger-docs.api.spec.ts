@@ -225,7 +225,7 @@ describe('API documentation page', () => {
       createUser: ['email*', 'name*', 'role*', 'temporaryPassword*', 'username*'],
       updateUser: ['email', 'isActive', 'name', 'role'],
       listUsers: ['page', 'q', 'role', 'size', 'status'],
-      listStock: ['categoryId', 'lowStock', 'page', 'pageSize', 'status'],
+      listStock: ['categoryId', 'lowStock', 'page', 'pageSize', 'q', 'status'],
       login: ['password*', 'username', 'usernameOrEmail'],
       refresh: ['refreshToken'],
     });
