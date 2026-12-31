@@ -48,11 +48,7 @@ export class InventoryService {
     };
   }
 
-  private toStockItem(
-    product: StockProduct,
-    role: string,
-    lastMovementAt: Date | null,
-  ) {
+  private toStockItem(product: StockProduct, role: string, lastMovementAt: Date | null) {
     if (product.stockQty < 0) {
       this.logger.warn(product.id.toString());
     }

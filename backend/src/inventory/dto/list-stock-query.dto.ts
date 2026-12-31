@@ -1,6 +1,16 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
 import { MAX_INT } from '../../products/dto/create-product.dto';
 import { MAX_PAGE } from '../../products/dto/list-products-query.dto';

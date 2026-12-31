@@ -133,9 +133,7 @@ describe('StockListPage (IMS-26)', () => {
   it('hides stock value, product status column, and status toggle from Sales Staff', async () => {
     mockRole('Sales Staff');
     vi.mocked(inventoryApi.listStock).mockResolvedValue(
-      mockStockResponse(
-        STOCK_ITEMS.map(({ stockValue: _sv, isActive: _ia, ...rest }) => rest),
-      ),
+      mockStockResponse(STOCK_ITEMS.map(({ stockValue: _sv, isActive: _ia, ...rest }) => rest)),
     );
 
     renderPage();

@@ -88,8 +88,7 @@ function ProductStatusBadge({ isActive }: { isActive: boolean }) {
 // and Store Staff only so Sales Staff cannot derive purchase prices.
 export function StockListPage() {
   const { user } = useAuth();
-  const canSeeManagingFields =
-    user?.role === 'Administrator' || user?.role === 'Store Staff';
+  const canSeeManagingFields = user?.role === 'Administrator' || user?.role === 'Store Staff';
   const isDesktop = useMediaQuery(MD_UP_QUERY);
 
   const [items, setItems] = useState<StockListItem[]>([]);
