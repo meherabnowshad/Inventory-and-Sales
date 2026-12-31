@@ -31,6 +31,7 @@ function mockRole(role: UserRole) {
 const CATEGORIES: CategoryItem[] = [
   { id: 1, name: 'Keyboards', isActive: true } as CategoryItem,
   { id: 2, name: 'Mice', isActive: true } as CategoryItem,
+  { id: 3, name: 'Old Cables', isActive: false } as CategoryItem,
 ];
 
 const STOCK_ITEMS: StockListItem[] = [
@@ -212,5 +213,117 @@ describe('StockListPage (IMS-26)', () => {
     expect(await screen.findByText('Logitech K120 Keyboard')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getAllByText('Available qty').length).toBe(3);
+  });
+
+  it('ignores stale out-of-order responses so older data never overwrites newer filters', async () => {
+    let resolveSlow!: (value: StockListResponse) => void;
+    let resolveFast!: (value: StockListResponse) => void;
+
+    const slowPromise = new Promise<StockListResponse>((resolve) => {
+      resolveSlow = resolve;
+    });
+    const fastPromise = new Promise<StockListResponse>((resolve) => {
+      resolveFast = resolve;
+    });
+
+    vi.mocked(inventoryApi.listStock)
+      .mockResolvedValueOnce(mockStockResponse())
+      .mockReturnValueOnce(slowPromise)
+      .mockReturnValueOnce(fastPromise);
+
+    renderPage();
+    expect(await screen.findByText('Logitech K120 Keyboard')).toBeInTheDocument();
+
+    // Trigger slow request ("All" status, no lowStock filter).
+    fireEvent.click(screen.getByRole('button', { name: 'All' }));
+    // Trigger newer request ("Low stock only").
+    fireEvent.click(screen.getByLabelText(/low stock only/i));
+
+    // Newer response arrives first with only low-stock item.
+    await act(async () => {
+      resolveFast(mockStockResponse([STOCK_ITEMS[1]], 1));
+    });
+    expect(await screen.findByText('USB-C Charger 20 W')).toBeInTheDocument();
+    expect(screen.queryByText('Logitech K120 Keyboard')).not.toBeInTheDocument();
+
+    // Stale response arrives later with the In Stock item and must be ignored.
+    await act(async () => {
+      resolveSlow(mockStockResponse([STOCK_ITEMS[0]], 1));
+    });
+    expect(screen.getByText('USB-C Charger 20 W')).toBeInTheDocument();
+    expect(screen.queryByText('Logitech K120 Keyboard')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/low stock only/i)).toBeChecked();
+  });
+
+  it('marks inactive categories with (inactive) in the category dropdown', async () => {
+    renderPage();
+
+    expect(
+      await screen.findByRole('option', { name: 'Old Cables (inactive)' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Keyboards' })).toBeInTheDocument();
+  });
+
+  it('sets aria-pressed on the status filter buttons', async () => {
+    renderPage();
+    await screen.findByText('Logitech K120 Keyboard');
+
+    const activeBtn = screen.getByRole('button', { name: 'Active' });
+    const inactiveBtn = screen.getByRole('button', { name: 'Inactive' });
+    const allBtn = screen.getByRole('button', { name: 'All' });
+
+    expect(activeBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(inactiveBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(allBtn).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(allBtn);
+    await waitFor(() => {
+      expect(allBtn).toHaveAttribute('aria-pressed', 'true');
+    });
+    expect(activeBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(inactiveBtn).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('jumps back to the last real page when total shrinks while on a higher page', async () => {
+    vi.mocked(inventoryApi.listStock)
+      .mockResolvedValueOnce({
+        items: STOCK_ITEMS,
+        page: 1,
+        pageSize: PAGE_SIZE,
+        total: 45,
+      })
+      .mockResolvedValueOnce({
+        items: STOCK_ITEMS,
+        page: 2,
+        pageSize: PAGE_SIZE,
+        total: 45,
+      })
+      .mockResolvedValueOnce({
+        items: [],
+        page: 3,
+        pageSize: PAGE_SIZE,
+        total: 25,
+      })
+      .mockResolvedValueOnce({
+        items: [STOCK_ITEMS[0]],
+        page: 2,
+        pageSize: PAGE_SIZE,
+        total: 25,
+      });
+
+    renderPage();
+    await screen.findByText('Page 1 of 3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    await screen.findByText('Page 2 of 3');
+
+    // Moving to page 3 receives empty items with total=25, so the page clamps to page 2.
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
+    expect(screen.getByText('Logitech K120 Keyboard')).toBeInTheDocument();
+    expect(screen.queryByText('No products match your search or filters.')).not.toBeInTheDocument();
+    expect(inventoryApi.listStock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 2, pageSize: PAGE_SIZE }),
+    );
   });
 });

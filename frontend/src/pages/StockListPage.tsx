@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -131,30 +131,43 @@ export function StockListPage() {
     };
   }, [canSeeManagingFields]);
 
-  const loadStock = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
+    let redirected = false;
     setLoading(true);
     setError(null);
-    try {
-      const response = await listStock({
-        q: searchQuery || undefined,
-        categoryId: categoryId ? Number(categoryId) : undefined,
-        lowStock: lowStockOnly || undefined,
-        status: canSeeManagingFields ? statusFilter : 'active',
-        page,
-        pageSize: PAGE_SIZE,
-      });
-      setItems(response.items);
-      setTotal(response.total);
-    } catch {
-      setError('Could not load the stock list. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchQuery, categoryId, lowStockOnly, canSeeManagingFields, statusFilter, page]);
 
-  useEffect(() => {
-    void loadStock();
-  }, [loadStock, reloadKey]);
+    listStock({
+      q: searchQuery || undefined,
+      categoryId: categoryId ? Number(categoryId) : undefined,
+      lowStock: lowStockOnly || undefined,
+      status: canSeeManagingFields ? statusFilter : 'active',
+      page,
+      pageSize: PAGE_SIZE,
+    })
+      .then((response) => {
+        if (!active) return;
+        // If total shrank while on a later page, jump back to the last real page
+        // instead of showing an empty result with no pagination controls.
+        if (response.items.length === 0 && response.total > 0 && page > 1) {
+          redirected = true;
+          setPage(Math.ceil(response.total / PAGE_SIZE));
+          return;
+        }
+        setItems(response.items);
+        setTotal(response.total);
+      })
+      .catch(() => {
+        if (active) setError('Could not load the stock list. Please try again.');
+      })
+      .finally(() => {
+        if (active && !redirected) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [searchQuery, categoryId, lowStockOnly, canSeeManagingFields, statusFilter, page, reloadKey]);
 
   const hasFilters =
     searchInput.trim().length > 0 ||
@@ -217,7 +230,7 @@ export function StockListPage() {
             <option value="">All categories</option>
             {categories.map((category) => (
               <option key={category.id} value={String(category.id)}>
-                {category.name}
+                {category.isActive ? category.name : `${category.name} (inactive)`}
               </option>
             ))}
           </select>
@@ -235,6 +248,7 @@ export function StockListPage() {
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={statusFilter === option.value}
                     onClick={() => {
                       setStatusFilter(option.value);
                       setPage(1);
