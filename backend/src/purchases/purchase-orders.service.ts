@@ -12,6 +12,7 @@ import { PurchaseOrderLineDto } from './dto/purchase-order-line.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 import { mapPurchaseOrderToResponse } from './purchase-order.mapper';
 import {
+  alreadyReceived,
   busy,
   isPoNumberTaken,
   noLines,
@@ -162,6 +163,8 @@ export class PurchaseOrdersService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const current = await this.lockHeader(tx, BigInt(id));
+        // Read under the row lock, so a request that waited for the winner lands here too
+        if (current.status === 'RECEIVED') throw alreadyReceived();
         assertTransition(current.status, 'RECEIVED');
 
         const lines = await tx.purchaseOrderLine.findMany({
