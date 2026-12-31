@@ -207,9 +207,11 @@ describe('Current stock API (IMS-25)', () => {
     expect(response.body.total).toBe(3);
     for (const item of response.body.items) {
       expect(item).not.toHaveProperty('isActive');
+      expect(item).not.toHaveProperty('stockValue');
       expect(item).not.toHaveProperty('purchasePrice');
       expect(item).not.toHaveProperty('sellingPrice');
       expect(item).not.toHaveProperty('warnings');
+      expect(typeof item.lastMovementAt === 'string' || item.lastMovementAt === null).toBe(true);
     }
   });
 
