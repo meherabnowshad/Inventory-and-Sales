@@ -48,12 +48,13 @@ export class InventoryService {
     };
   }
 
-  private toStockItem(product: StockProduct, role: string) {
+  private toStockItem(product: StockProduct, role: string, lastMovementAt: Date | null) {
     if (product.stockQty < 0) {
       this.logger.warn(product.id.toString());
     }
     // BR-01 / FR-INV-08: clamp defensively if the database CHECK is ever bypassed.
     const stockQty = Math.max(0, product.stockQty);
+    const canSeeCost = ROLES_THAT_SEE_INACTIVE.includes(role);
 
     return {
       id: Number(product.id),
@@ -64,8 +65,31 @@ export class InventoryService {
       stockQty,
       minStock: product.minStock,
       lowStock: stockQty < product.minStock,
-      ...(ROLES_THAT_SEE_INACTIVE.includes(role) && { isActive: product.isActive }),
+      // IMS-26: ISO timestamp of latest stock movement, or null when no movements exist yet.
+      lastMovementAt: lastMovementAt ? lastMovementAt.toISOString() : null,
+      // FR-INV-02 / Q12: stock value at current purchase price — managing roles only so Sales
+      // Staff cannot derive purchasePrice via stockValue / stockQty (BA decision on IMS-12).
+      ...(canSeeCost && {
+        stockValue: new Prisma.Decimal(product.purchasePrice).mul(stockQty).toFixed(2),
+        isActive: product.isActive,
+      }),
     };
+  }
+
+  private async getLastMovementMap(productIds: bigint[]): Promise<Map<string, Date>> {
+    const map = new Map<string, Date>();
+    if (productIds.length === 0) return map;
+    const grouped = await this.prisma.stockMovement.groupBy({
+      by: ['productId'],
+      where: { productId: { in: productIds } },
+      _max: { createdAt: true },
+    });
+    for (const row of grouped) {
+      if (row._max.createdAt) {
+        map.set(row.productId.toString(), row._max.createdAt);
+      }
+    }
+    return map;
   }
 
   async listStock(query: ListStockQueryDto, role: string) {
@@ -73,6 +97,8 @@ export class InventoryService {
     const pageSize = query.pageSize ?? 20;
     // NFR-SEC-01: roles outside the inactive-product allow-list always see active stock only.
     const status = ROLES_THAT_SEE_INACTIVE.includes(role) ? (query.status ?? 'active') : 'active';
+    // Escape LIKE wildcards (%, _, \) so searches treat them as literal text (same as products).
+    const searchTerm = query.q?.trim().replace(/[\\%_]/g, (character) => `\\${character}`);
     const where: Prisma.ProductWhereInput = {
       ...(status === 'active' && { isActive: true }),
       ...(status === 'inactive' && { isActive: false }),
@@ -83,6 +109,12 @@ export class InventoryService {
       }),
       ...(query.lowStock === false && {
         stockQty: { gte: this.prisma.product.fields.minStock },
+      }),
+      ...(searchTerm && {
+        OR: [
+          { name: { contains: searchTerm, mode: 'insensitive' as const } },
+          { sku: { contains: searchTerm, mode: 'insensitive' as const } },
+        ],
       }),
     };
 
@@ -97,8 +129,12 @@ export class InventoryService {
       this.prisma.product.count({ where }),
     ]);
 
+    const lastMovements = await this.getLastMovementMap(rows.map((row) => row.id));
+
     return {
-      items: rows.map((product) => this.toStockItem(product, role)),
+      items: rows.map((product) =>
+        this.toStockItem(product, role, lastMovements.get(product.id.toString()) ?? null),
+      ),
       page,
       pageSize,
       total,
@@ -113,6 +149,7 @@ export class InventoryService {
     if (!product || (!ROLES_THAT_SEE_INACTIVE.includes(role) && !product.isActive)) {
       throw new NotFoundException(`Product ${id} not found`);
     }
-    return this.toStockItem(product, role);
+    const lastMovements = await this.getLastMovementMap([product.id]);
+    return this.toStockItem(product, role, lastMovements.get(product.id.toString()) ?? null);
   }
 }
