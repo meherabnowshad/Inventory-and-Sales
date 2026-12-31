@@ -12,6 +12,7 @@ describe('Purchase to stock flow (IMS-24)', () => {
   let prisma: PrismaService;
   let categoryId: number;
   let supplierId: number;
+  let adminUserId: number;
   const tokens: Record<string, string> = {};
   const runId = randomBytes(3).readUIntBE(0, 3).toString(36).toUpperCase().padStart(5, '0');
   const PREFIX = `QA-INT${runId}`;
@@ -160,6 +161,7 @@ describe('Purchase to stock flow (IMS-24)', () => {
       expect(response.status, `login as ${user}`).toBe(200);
       tokens[user] = response.body.accessToken;
       expect(tokens[user]).toBeTruthy();
+      if (user === 'sadia') adminUserId = response.body.user.id;
     }
 
     categoryId = await makeCategory();
@@ -245,11 +247,22 @@ describe('Purchase to stock flow (IMS-24)', () => {
     const targetSupplierId = await makeSupplier();
     const product = await makeProduct(0, 700, 950, targetCategoryId);
     const po = await orderedPo(
-      [{ productId: product.id, quantity: 50, unitCost: 700 }],
+      [{ productId: product.id, quantity: 50, unitCost: 760 }],
       targetSupplierId,
     );
+    expect(po).toMatchObject({
+      total: '38000.00',
+      lines: [
+        expect.objectContaining({
+          quantity: 50,
+          unitCost: '760.00',
+          lineTotal: '38000.00',
+        }),
+      ],
+    });
     const before = await as('sadia').get(`/api/products/${product.id}`).expect(200);
     expect(before.body.stockQty).toBe(0);
+    expect(before.body.purchasePrice).toBe('700.00');
 
     const received = await as('sadia').post(`/api/purchase-orders/${po.id}/receive`).expect(200);
     expect(received.body.status).toBe('RECEIVED');
@@ -260,6 +273,7 @@ describe('Purchase to stock flow (IMS-24)', () => {
 
     const productResponse = await as('sadia').get(`/api/products/${product.id}`).expect(200);
     expect(productResponse.body.stockQty).toBe(50);
+    expect(productResponse.body.purchasePrice).toBe('700.00');
     expect(productResponse.body.purchasePrice).toBe(before.body.purchasePrice);
     expect(productResponse.body.sellingPrice).toBe(before.body.sellingPrice);
 
@@ -272,6 +286,7 @@ describe('Purchase to stock flow (IMS-24)', () => {
         stockAfter: 50,
         refType: 'PURCHASE_ORDER',
         refId: BigInt(po.id),
+        userId: BigInt(adminUserId),
       },
     ]);
   });
@@ -427,7 +442,7 @@ describe('Purchase to stock flow (IMS-24)', () => {
     const movementCount = (await movementsOf(po.id)).length;
     const second = await as('sadia').post(`/api/purchase-orders/${po.id}/receive`).expect(409);
 
-    expect(second.body.code).toBe('INVALID_TRANSITION');
+    expect(second.body.code).toBe('ALREADY_RECEIVED');
     expect((await stockOf(product.id)).stockQty).toBe(7);
     expect(await movementsOf(po.id)).toHaveLength(movementCount);
   });
@@ -439,12 +454,15 @@ describe('Purchase to stock flow (IMS-24)', () => {
     const before = (await as('sadia').get(`/api/purchase-orders/${po.id}`).expect(200)).body;
     const movementCount = (await movementsOf(po.id)).length;
 
-    await as('sadia').post(`/api/purchase-orders/${po.id}/cancel`).expect(409);
-    await as('sadia').post(`/api/purchase-orders/${po.id}/order`).expect(409);
-    await as('sadia')
+    const cancel = await as('sadia').post(`/api/purchase-orders/${po.id}/cancel`).expect(409);
+    expect(cancel.body.code).toBe('INVALID_TRANSITION');
+    const order = await as('sadia').post(`/api/purchase-orders/${po.id}/order`).expect(409);
+    expect(order.body.code).toBe('INVALID_TRANSITION');
+    const edit = await as('sadia')
       .patch(`/api/purchase-orders/${po.id}`)
       .send({ expectedDate: '2027-02-01' })
       .expect(409);
+    expect(edit.body.code).toBe('PURCHASE_ORDER_NOT_EDITABLE');
 
     expect((await as('sadia').get(`/api/purchase-orders/${po.id}`).expect(200)).body).toEqual(
       before,
@@ -470,6 +488,8 @@ describe('Purchase to stock flow (IMS-24)', () => {
   });
 
   it('TC-INT-10 reconciliation', async () => {
+    const productCount = await prisma.product.count({ where: { name: { startsWith: PREFIX } } });
+    expect(productCount).toBeGreaterThan(0);
     expect(await reconciliationMismatches()).toEqual([]);
   });
 });
