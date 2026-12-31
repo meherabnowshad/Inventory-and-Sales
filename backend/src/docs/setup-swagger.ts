@@ -1,5 +1,6 @@
 import { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { addPathParams } from './add-path-params';
 import { addRouteRoles } from './add-route-roles';
 
 // Swagger UI version installed with @nestjs/swagger; test/swagger-docs.api.spec.ts fails if this drifts from it
@@ -18,6 +19,8 @@ export function setupSwagger(app: INestApplication): void {
     .build();
   const document = SwaggerModule.createDocument(app, config);
   addRouteRoles(app, document);
+  // RawParam ids are invisible to Swagger, so the id box is added here (TC-POA-017)
+  addPathParams(document);
   // useGlobalPrefix puts the page under "api": /api/docs
   SwaggerModule.setup('docs', app, document, {
     useGlobalPrefix: true,
