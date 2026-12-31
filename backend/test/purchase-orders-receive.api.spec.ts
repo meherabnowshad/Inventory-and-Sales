@@ -490,7 +490,8 @@ describe('Purchase order receive (IMS-21)', () => {
             while (waiting < calls.length && Date.now() < deadline) {
               await new Promise((resolve) => setTimeout(resolve, 50));
               // Sessions blocked by the gate, directly or by queueing behind another blocked one
-              const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
+              // Not through the app's pool: the queued requests can be holding every connection of it
+              const [row] = await blocker.$queryRaw<{ waiting: number }[]>`
                 WITH RECURSIVE queue(pid) AS (
                   SELECT ${pid}::int
                   UNION
@@ -518,7 +519,8 @@ describe('Purchase order receive (IMS-21)', () => {
     it.each([
       ['a double submit by one user', ['mitu', 'mitu']],
       ['two different users', ['mitu', 'sadia']],
-      ['a burst of five requests', ['mitu', 'sadia', 'mitu', 'sadia', 'mitu']],
+      // One connection per queued request: CI's pool has 5
+      ['a burst of four requests', ['mitu', 'sadia', 'mitu', 'sadia']],
     ])(
       'lets exactly one request succeed for %s',
       async (_label, users) => {
