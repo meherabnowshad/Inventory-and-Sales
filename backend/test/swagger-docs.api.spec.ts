@@ -63,6 +63,7 @@ describe('API documentation page', () => {
         '/api/auth/login',
         '/api/customers',
         '/api/inventory/stock',
+        '/api/stock-movements',
         '/api/sales',
       ]),
     );
@@ -89,6 +90,9 @@ describe('API documentation page', () => {
     expect(paths['/api/health'].get.description).toContain('Public (no login needed)');
     expect(paths['/api/auth/me'].get.description).toContain('Any signed-in user');
     expect(paths['/api/sales'].get.description).toContain('Administrator, Sales Staff');
+    expect(paths['/api/stock-movements'].get.description).toContain('Administrator');
+    expect(paths['/api/stock-movements'].get.description).not.toContain('Store Staff');
+    expect(paths['/api/stock-movements'].get.description).not.toContain('Sales Staff');
     // No route may be left without the line
     for (const methods of Object.values(paths)) {
       for (const operation of Object.values(methods as object)) {
@@ -229,6 +233,7 @@ describe('API documentation page', () => {
       updateUser: bodyFields('UpdateUserDto'),
       listUsers: queryFields('/api/users'),
       listStock: queryFields('/api/inventory/stock'),
+      listStockMovements: queryFields('/api/stock-movements'),
       login: bodyFields('LoginDto'),
       refresh: bodyFields('RefreshDto'),
     }).toEqual({
@@ -257,6 +262,7 @@ describe('API documentation page', () => {
       updateUser: ['email', 'isActive', 'name', 'role'],
       listUsers: ['page', 'q', 'role', 'size', 'status'],
       listStock: ['categoryId', 'lowStock', 'page', 'pageSize', 'q', 'status'],
+      listStockMovements: ['from', 'page', 'pageSize', 'productId', 'to', 'type', 'userId'],
       login: ['password*', 'username', 'usernameOrEmail'],
       refresh: ['refreshToken'],
     });
