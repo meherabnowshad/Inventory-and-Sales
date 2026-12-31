@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -446,7 +446,7 @@ describe('Purchase order receive (IMS-21)', () => {
       await as('sadia').post(`/api/purchase-orders/${po.id}/receive`).expect(200);
       const second = await as('sadia').post(`/api/purchase-orders/${po.id}/receive`).expect(409);
 
-      expect(second.body.code).toBe('INVALID_TRANSITION');
+      expect(second.body.code).toBe('ALREADY_RECEIVED');
       expect(
         (await prisma.product.findUniqueOrThrow({ where: { id: BigInt(product.id) } })).stockQty,
       ).toBe(11);
@@ -466,6 +466,158 @@ describe('Purchase order receive (IMS-21)', () => {
         await as('sadia').post(`/api/purchase-orders/${id}/receive`).expect(400);
       }
     });
+  });
+
+  describe('concurrent receiving (IMS-22)', () => {
+    // Holds the PO row lock until every request is queued behind it, so the requests truly overlap.
+    // Without this gate they could run one after the other and the test would prove nothing.
+    const race = async (poId: number, calls: { user: string; action: 'receive' | 'cancel' }[]) => {
+      const blocker = new PrismaClient();
+      const pending: Promise<request.Response>[] = [];
+      try {
+        await blocker.$transaction(
+          async (tx) => {
+            const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+            await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${BigInt(poId)} FOR UPDATE`;
+
+            // Queued one at a time, so the first call in the list is the first to get the row
+            for (const [index, { user, action }] of calls.entries()) {
+              // Keep then(): supertest does not send the request until it is called
+              pending.push(
+                as(user)
+                  .post(`/api/purchase-orders/${poId}/${action}`)
+                  .then((response) => response),
+              );
+
+              const deadline = Date.now() + 5_000;
+              let waiting = 0;
+              while (waiting <= index && Date.now() < deadline) {
+                await new Promise((resolve) => setTimeout(resolve, 20));
+                // Sessions blocked by the gate, directly or by queueing behind another blocked one.
+                // Not through the app's pool: the queued requests can be holding every connection
+                const [row] = await blocker.$queryRaw<{ waiting: number }[]>`
+                  WITH RECURSIVE queue(pid) AS (
+                    SELECT ${pid}::int
+                    UNION
+                    SELECT a.pid FROM pg_stat_activity a
+                    JOIN queue q ON q.pid = ANY(pg_blocking_pids(a.pid))
+                  )
+                  SELECT (COUNT(*) - 1)::int AS waiting FROM queue`;
+                waiting = row.waiting;
+              }
+              expect(waiting, 'requests queued on the row lock').toBe(index + 1);
+            }
+          },
+          { timeout: 15_000 },
+        );
+        // The lock is released by the commit above
+        return await Promise.all(pending);
+      } finally {
+        // Also after a failed gate: the rollback has released the lock, so let every request finish
+        await Promise.allSettled(pending);
+        await blocker.$disconnect();
+      }
+    };
+
+    const stockOf = async (id: number) =>
+      (await prisma.product.findUniqueOrThrow({ where: { id: BigInt(id) } })).stockQty;
+
+    it.each([
+      ['a double submit by one user', ['mitu', 'mitu']],
+      ['two different users', ['mitu', 'sadia']],
+      // One connection per queued request: CI's pool has 5
+      ['a burst of four requests', ['mitu', 'sadia', 'mitu', 'sadia']],
+    ])(
+      'lets exactly one request succeed for %s',
+      async (_label, users) => {
+        const first = await makeProduct(10);
+        const second = await makeProduct(20);
+        const po = await orderedPo([
+          { productId: first.id, quantity: 4 },
+          { productId: second.id, quantity: 6 },
+        ]);
+
+        const responses = await race(
+          po.id,
+          users.map((user) => ({ user, action: 'receive' as const })),
+        );
+
+        const winners = responses.filter((response) => response.status === 200);
+        const losers = responses.filter((response) => response.status !== 200);
+        expect(winners).toHaveLength(1);
+        expect(losers.map((response) => [response.status, response.body.code])).toEqual(
+          Array(users.length - 1).fill([409, 'ALREADY_RECEIVED']),
+        );
+
+        expect(await stockOf(first.id)).toBe(14);
+        expect(await stockOf(second.id)).toBe(26);
+        // The order, the ledger and the response all name the same receiver
+        const receiver = BigInt(winners[0].body.receivedBy);
+        const receipt = { type: 'RECEIPT', refType: 'PURCHASE_ORDER', userId: receiver };
+        const movements = await movementsOf(po.id);
+        expect(movements).toHaveLength(2);
+        expect(movements).toMatchObject([
+          { ...receipt, productId: BigInt(first.id), quantity: 4, stockBefore: 10, stockAfter: 14 },
+          {
+            ...receipt,
+            productId: BigInt(second.id),
+            quantity: 6,
+            stockBefore: 20,
+            stockAfter: 26,
+          },
+        ]);
+        expect(await rowOf(po.id)).toEqual({
+          status: 'RECEIVED',
+          received_by: receiver,
+          received_at: expect.any(Date),
+        });
+        expect(await reconciliationMismatches([first.id, second.id])).toEqual([]);
+      },
+      30_000,
+    );
+
+    // Both orders of arrival, so neither outcome is left to chance
+    it.each(['receive', 'cancel'] as const)(
+      'keeps order, stock and ledger consistent when %s gets there first against its rival',
+      async (winner) => {
+        const product = await makeProduct(10);
+        const po = await orderedPo([{ productId: product.id, quantity: 5 }]);
+        const receive = { user: 'mitu', action: 'receive' as const };
+        const cancel = { user: 'sadia', action: 'cancel' as const };
+
+        const responses = await race(
+          po.id,
+          winner === 'receive' ? [receive, cancel] : [cancel, receive],
+        );
+
+        expect(responses.map((response) => response.status)).toEqual([200, 409]);
+        expect(responses[1].body.code).toBe('INVALID_TRANSITION');
+        const received = winner === 'receive';
+        expect(await rowOf(po.id)).toEqual({
+          status: received ? 'RECEIVED' : 'CANCELLED',
+          received_by: received ? storeStaffId : null,
+          received_at: received ? expect.any(Date) : null,
+        });
+        expect(await stockOf(product.id)).toBe(received ? 15 : 10);
+        const movements = await movementsOf(po.id);
+        expect(movements).toHaveLength(received ? 1 : 0);
+        expect(movements).toMatchObject(
+          received
+            ? [
+                {
+                  type: 'RECEIPT',
+                  quantity: 5,
+                  stockBefore: 10,
+                  stockAfter: 15,
+                  userId: storeStaffId,
+                },
+              ]
+            : [],
+        );
+        expect(await reconciliationMismatches([product.id])).toEqual([]);
+      },
+      30_000,
+    );
   });
 
   describe('atomic rollback and overflow', () => {
