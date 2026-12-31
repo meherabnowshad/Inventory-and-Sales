@@ -207,9 +207,11 @@ describe('Current stock API (IMS-25)', () => {
     expect(response.body.total).toBe(3);
     for (const item of response.body.items) {
       expect(item).not.toHaveProperty('isActive');
+      expect(item).not.toHaveProperty('stockValue');
       expect(item).not.toHaveProperty('purchasePrice');
       expect(item).not.toHaveProperty('sellingPrice');
       expect(item).not.toHaveProperty('warnings');
+      expect(typeof item.lastMovementAt === 'string' || item.lastMovementAt === null).toBe(true);
     }
   });
 
@@ -430,5 +432,113 @@ describe('Current stock API (IMS-25)', () => {
       HAVING p.stock_qty <> COALESCE(SUM(m.quantity), 0)
     `;
     expect(reconciliation).toEqual([]);
+  });
+
+  it('rejects null byte search text q=%00 with 400 (IMS-26)', async () => {
+    const response = await http()
+      .get('/api/inventory/stock?q=%00')
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+
+    expect(response.status).toBe(400);
+    const message = [response.body.message].flat().join(' ');
+    expect(message).toContain('Search text contains an invalid character');
+  });
+
+  it('searches by name and SKU case-insensitively and treats LIKE wildcards literally (IMS-26)', async () => {
+    const byName = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}&q=below%20min`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(byName.status).toBe(200);
+    expect(byName.body.total).toBe(1);
+    expect(byName.body.items[0].name).toBe(`IMS25 ${run} Below Min`);
+
+    const bySku = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}&q=ims25-${run}-at-min`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(bySku.status).toBe(200);
+    expect(bySku.body.total).toBe(1);
+    expect(bySku.body.items[0].sku).toBe(`IMS25-${run}-at-min`);
+
+    const wildcardPercent = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}&q=${encodeURIComponent('%')}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(wildcardPercent.status).toBe(200);
+    expect(wildcardPercent.body.total).toBe(0);
+
+    const wildcardUnderscore = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}&q=${encodeURIComponent('_')}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(wildcardUnderscore.status).toBe(200);
+    expect(wildcardUnderscore.body.total).toBe(0);
+  });
+
+  it('returns stockValue for Administrator and Store Staff and hides it from Sales Staff (IMS-26)', async () => {
+    // Fixture products have purchasePrice = 100 and stockQty values 10, 5 and 4.
+    for (const role of [UserRole.Administrator, UserRole.StoreStaff]) {
+      const list = await http()
+        .get(`/api/inventory/stock?categoryId=${categoryId}`)
+        .set('Authorization', `Bearer ${getRoleToken(role)}`);
+      expect(list.status, role).toBe(200);
+      expect(list.body.items.map((item: { stockValue: string }) => item.stockValue)).toEqual([
+        '1000.00',
+        '500.00',
+        '400.00',
+      ]);
+
+      const detail = await http()
+        .get(`/api/inventory/stock/${createdFixtureProductIds[0]}`)
+        .set('Authorization', `Bearer ${getRoleToken(role)}`);
+      expect(detail.status, role).toBe(200);
+      expect(detail.body.stockValue).toBe('500.00');
+    }
+
+    const salesList = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.SalesStaff)}`);
+    expect(salesList.status).toBe(200);
+    for (const item of salesList.body.items) {
+      expect(item).not.toHaveProperty('stockValue');
+    }
+
+    const salesDetail = await http()
+      .get(`/api/inventory/stock/${createdFixtureProductIds[0]}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.SalesStaff)}`);
+    expect(salesDetail.status).toBe(200);
+    expect(salesDetail.body).not.toHaveProperty('stockValue');
+  });
+
+  it('returns latest movement timestamp as lastMovementAt and null when none exist (IMS-26)', async () => {
+    const productWithMovementId = createdFixtureProductIds[0];
+    const latestMovement = await prisma.stockMovement.findFirst({
+      where: { productId: BigInt(productWithMovementId) },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    });
+    expect(latestMovement).not.toBeNull();
+    const expectedIso = latestMovement!.createdAt.toISOString();
+
+    const listWithMovement = await http()
+      .get(`/api/inventory/stock?categoryId=${categoryId}&q=at-min`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(listWithMovement.status).toBe(200);
+    expect(listWithMovement.body.items[0].lastMovementAt).toBe(expectedIso);
+
+    const detailWithMovement = await http()
+      .get(`/api/inventory/stock/${productWithMovementId}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(detailWithMovement.status).toBe(200);
+    expect(detailWithMovement.body.lastMovementAt).toBe(expectedIso);
+
+    const detailNoMovement = await http()
+      .get(`/api/inventory/stock/${inactiveProductId}`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(detailNoMovement.status).toBe(200);
+    expect(detailNoMovement.body.lastMovementAt).toBeNull();
+
+    const listNoMovement = await http()
+      .get(`/api/inventory/stock?categoryId=${inactiveCategoryId}&status=inactive`)
+      .set('Authorization', `Bearer ${getRoleToken(UserRole.Administrator)}`);
+    expect(listNoMovement.status).toBe(200);
+    expect(listNoMovement.body.items[0].lastMovementAt).toBeNull();
   });
 });

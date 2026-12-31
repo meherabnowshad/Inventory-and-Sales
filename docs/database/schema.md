@@ -548,7 +548,7 @@ CREATE TRIGGER stock_movements_no_truncate
 
 ### Receiving a purchase order (IMS-21)
 
-Receiving runs in one transaction. It locks the PO row and accepts only `ORDERED`; otherwise the API answers `409 INVALID_TRANSITION`. Lines are processed by ascending product ID. For each line, `stock_qty` increases by the line quantity and one `RECEIPT` movement records `ref_type = PURCHASE_ORDER`, the PO id as `ref_id`, `stock_before`, `stock_after`, and the receiving user.
+Receiving runs in one transaction. It locks the PO row and accepts only `ORDERED`. A PO that is already `RECEIVED` answers `409 ALREADY_RECEIVED` (FR-PO-06); any other status answers `409 INVALID_TRANSITION`. Lines are processed by ascending product ID. For each line, `stock_qty` increases by the line quantity and one `RECEIPT` movement records `ref_type = PURCHASE_ORDER`, the PO id as `ref_id`, `stock_before`, `stock_after`, and the receiving user.
 
 The PO's status, `received_by`, and `received_at` are set in one update so both received checks pass together. A receipt never changes `purchase_price`. Any failure rolls back the entire receipt; if stock would exceed the integer limit, the API answers `422 STOCK_QUANTITY_TOO_LARGE`. Two receives at the same moment are covered by IMS-22.
 

@@ -107,6 +107,13 @@ export function translateReceiveError(e: unknown): unknown {
   return translatePurchaseOrderError(e);
 }
 
+// FR-PO-06: receiving a received order has its own code; Draft and Cancelled stay INVALID_TRANSITION
+export const alreadyReceived = (): ConflictException =>
+  new ConflictException({
+    code: 'ALREADY_RECEIVED',
+    message: 'This purchase order has already been received',
+  });
+
 export const noLines = (): UnprocessableEntityException =>
   new UnprocessableEntityException({
     code: 'PURCHASE_ORDER_HAS_NO_LINES',
