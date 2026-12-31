@@ -102,6 +102,15 @@ describe('ListStockQueryDto (GET /api/inventory/stock)', () => {
     expect(await messagesOf(parse({ q: 'a'.repeat(121) }))).toContain('q');
   });
 
+  it('rejects null bytes in q', async () => {
+    expect(await messagesOf(parse({ q: 'abc\u0000def' }))).toContain(
+      'Search text contains an invalid character',
+    );
+    expect(await messagesOf(parse({ q: '\u0000' }))).toContain(
+      'Search text contains an invalid character',
+    );
+  });
+
   it.each([
     ['page', null],
     ['page', ''],

@@ -9,6 +9,7 @@ import {
   Max,
   MaxLength,
   Min,
+  NotContains,
   ValidateIf,
 } from 'class-validator';
 import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
@@ -22,6 +23,7 @@ export class ListStockQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(120)
+  @NotContains('\u0000', { message: 'Search text contains an invalid character' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @ApiPropertyOptional({ maxLength: 120 })
   q?: string;
