@@ -70,19 +70,22 @@ export class StockMovementsService {
 
     if (productIdBigInt !== null) {
       const [foundRows, foundTotal, foundFiltered, product, allTimeAggregate] =
-        await this.prisma.$transaction([
-          findRowsQuery,
-          countQuery,
-          filteredSumQuery,
-          this.prisma.product.findUnique({
-            where: { id: productIdBigInt },
-            select: { id: true, stockQty: true },
-          }),
-          this.prisma.stockMovement.aggregate({
-            where: { productId: productIdBigInt },
-            _sum: { quantity: true },
-          }),
-        ]);
+        await this.prisma.$transaction(
+          [
+            findRowsQuery,
+            countQuery,
+            filteredSumQuery,
+            this.prisma.product.findUnique({
+              where: { id: productIdBigInt },
+              select: { id: true, stockQty: true },
+            }),
+            this.prisma.stockMovement.aggregate({
+              where: { productId: productIdBigInt },
+              _sum: { quantity: true },
+            }),
+          ],
+          { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+        );
       rows = foundRows;
       total = foundTotal;
       filteredAggregate = foundFiltered;
@@ -96,11 +99,10 @@ export class StockMovementsService {
         };
       }
     } else {
-      const [foundRows, foundTotal, foundFiltered] = await this.prisma.$transaction([
-        findRowsQuery,
-        countQuery,
-        filteredSumQuery,
-      ]);
+      const [foundRows, foundTotal, foundFiltered] = await this.prisma.$transaction(
+        [findRowsQuery, countQuery, filteredSumQuery],
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
       rows = foundRows;
       total = foundTotal;
       filteredAggregate = foundFiltered;

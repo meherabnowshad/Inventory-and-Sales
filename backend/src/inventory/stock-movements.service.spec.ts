@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service';
 import { StockMovementsService } from './stock-movements.service';
@@ -61,6 +62,9 @@ describe('StockMovementsService (IMS-27)', () => {
         take: 20,
       }),
     );
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
     expect(result).toEqual({
       items: [
         {
@@ -119,6 +123,9 @@ describe('StockMovementsService (IMS-27)', () => {
         take: 10,
       }),
     );
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Array), {
+      isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+    });
     expect(result.filteredSum).toBe(-3);
     expect(result.reconciliation).toEqual({
       currentStock: 20,
