@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, Max, Min, ValidateIf } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { parseDigitQueryNumber } from '../../common/utils/parse-digit-query-number';
 import { MAX_INT } from '../../products/dto/create-product.dto';
 import { MAX_PAGE } from '../../products/dto/list-products-query.dto';
@@ -8,6 +8,14 @@ import { MAX_PAGE } from '../../products/dto/list-products-query.dto';
 export { MAX_PAGE };
 
 export class ListStockQueryDto {
+  // IMS-26 | FR-INV-02: part of a product name or SKU, case ignored (max 120 = product name limit).
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @ApiPropertyOptional({ maxLength: 120 })
+  q?: string;
+
   @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) => parseDigitQueryNumber(value))
   @IsInt()

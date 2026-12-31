@@ -96,6 +96,12 @@ describe('ListStockQueryDto (GET /api/inventory/stock)', () => {
     expect(await messagesOf(parse({ status }))).toContain('status');
   });
 
+  it('trims q and enforces the 120-character limit', async () => {
+    await expect(parse({ q: '  k120  ' })).resolves.toMatchObject({ q: 'k120' });
+    await expect(parse({ q: 'a'.repeat(120) })).resolves.toMatchObject({ q: 'a'.repeat(120) });
+    expect(await messagesOf(parse({ q: 'a'.repeat(121) }))).toContain('q');
+  });
+
   it.each([
     ['page', null],
     ['page', ''],
