@@ -127,6 +127,7 @@ describe('StockListPage (IMS-26)', () => {
     expect(screen.getByText('Out of Stock')).toBeInTheDocument();
     expect(screen.getByText('Showing 1-3 of 3')).toBeInTheDocument();
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
+    expect(api.fetchCategories).toHaveBeenCalledWith('all');
   });
 
   it('hides stock value, product status column, and status toggle from Sales Staff', async () => {
@@ -148,6 +149,7 @@ describe('StockListPage (IMS-26)', () => {
     expect(inventoryApi.listStock).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'active', page: 1, pageSize: PAGE_SIZE }),
     );
+    expect(api.fetchCategories).toHaveBeenCalledWith('active');
   });
 
   it('debounces search input and applies category and low-stock filters', async () => {

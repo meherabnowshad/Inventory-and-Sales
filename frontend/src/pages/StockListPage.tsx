@@ -120,7 +120,7 @@ export function StockListPage() {
 
   useEffect(() => {
     let active = true;
-    fetchCategories('active')
+    fetchCategories(canSeeManagingFields ? 'all' : 'active')
       .then((list) => {
         if (active) setCategories(list);
       })
@@ -130,7 +130,7 @@ export function StockListPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canSeeManagingFields]);
 
   const loadStock = useCallback(async () => {
     setLoading(true);
