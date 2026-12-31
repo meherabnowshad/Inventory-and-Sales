@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import { randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -466,6 +466,110 @@ describe('Purchase order receive (IMS-21)', () => {
         await as('sadia').post(`/api/purchase-orders/${id}/receive`).expect(400);
       }
     });
+  });
+
+  describe('concurrent receiving (IMS-22)', () => {
+    // Holds the PO row lock until every request is queued behind it, so the requests truly overlap.
+    // Without this gate they could run one after the other and the test would prove nothing.
+    const race = async (poId: number, calls: { user: string; action: 'receive' | 'cancel' }[]) => {
+      const blocker = new PrismaClient();
+      try {
+        const responses = await blocker.$transaction(
+          async (tx) => {
+            const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+            await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${BigInt(poId)} FOR UPDATE`;
+
+            const pending = calls.map(({ user, action }) =>
+              as(user)
+                .post(`/api/purchase-orders/${poId}/${action}`)
+                .then((response) => response),
+            );
+
+            const deadline = Date.now() + 5_000;
+            let waiting = 0;
+            while (waiting < calls.length && Date.now() < deadline) {
+              await new Promise((resolve) => setTimeout(resolve, 50));
+              // Sessions blocked by the gate, directly or by queueing behind another blocked one
+              const [row] = await prisma.$queryRaw<{ waiting: number }[]>`
+                WITH RECURSIVE queue(pid) AS (
+                  SELECT ${pid}::int
+                  UNION
+                  SELECT a.pid FROM pg_stat_activity a
+                  JOIN queue q ON q.pid = ANY(pg_blocking_pids(a.pid))
+                )
+                SELECT (COUNT(*) - 1)::int AS waiting FROM queue`;
+              waiting = row.waiting;
+            }
+            expect(waiting, 'requests queued on the row lock').toBe(calls.length);
+            return { pending };
+          },
+          { timeout: 15_000 },
+        );
+        // The lock is released by the commit above
+        return await Promise.all(responses.pending);
+      } finally {
+        await blocker.$disconnect();
+      }
+    };
+
+    const stockOf = async (id: number) =>
+      (await prisma.product.findUniqueOrThrow({ where: { id: BigInt(id) } })).stockQty;
+
+    it.each([
+      ['a double submit by one user', ['mitu', 'mitu']],
+      ['two different users', ['mitu', 'sadia']],
+      ['a burst of five requests', ['mitu', 'sadia', 'mitu', 'sadia', 'mitu']],
+    ])(
+      'lets exactly one request succeed for %s',
+      async (_label, users) => {
+        const first = await makeProduct(10);
+        const second = await makeProduct(20);
+        const po = await orderedPo([
+          { productId: first.id, quantity: 4 },
+          { productId: second.id, quantity: 6 },
+        ]);
+
+        const responses = await race(
+          po.id,
+          users.map((user) => ({ user, action: 'receive' as const })),
+        );
+
+        const winners = responses.filter((response) => response.status === 200);
+        const losers = responses.filter((response) => response.status !== 200);
+        expect(winners).toHaveLength(1);
+        expect(losers.map((response) => [response.status, response.body.code])).toEqual(
+          Array(users.length - 1).fill([409, 'INVALID_TRANSITION']),
+        );
+
+        expect(await stockOf(first.id)).toBe(14);
+        expect(await stockOf(second.id)).toBe(26);
+        const movements = await movementsOf(po.id);
+        expect(movements).toHaveLength(2);
+        // The order, the ledger and the response all name the same receiver
+        const receiver = BigInt(winners[0].body.receivedBy);
+        expect(movements.map((movement) => movement.userId)).toEqual([receiver, receiver]);
+        expect(await rowOf(po.id)).toMatchObject({ status: 'RECEIVED', received_by: receiver });
+        expect(await reconciliationMismatches([first.id, second.id])).toEqual([]);
+      },
+      30_000,
+    );
+
+    it('keeps order and stock consistent when receive and cancel collide', async () => {
+      const product = await makeProduct(10);
+      const po = await orderedPo([{ productId: product.id, quantity: 5 }]);
+
+      const responses = await race(po.id, [
+        { user: 'mitu', action: 'receive' },
+        { user: 'sadia', action: 'cancel' },
+      ]);
+
+      expect(responses.map((response) => response.status).sort()).toEqual([200, 409]);
+      // Either may win; what matters is that stock matches the outcome
+      const received = responses[0].status === 200;
+      expect((await rowOf(po.id)).status).toBe(received ? 'RECEIVED' : 'CANCELLED');
+      expect(await stockOf(product.id)).toBe(received ? 15 : 10);
+      expect(await movementsOf(po.id)).toHaveLength(received ? 1 : 0);
+    }, 30_000);
   });
 
   describe('atomic rollback and overflow', () => {
