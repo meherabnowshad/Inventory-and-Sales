@@ -77,6 +77,11 @@ function edit(n: number, quantity: string, unitCost: string) {
   fireEvent.change(within(line(n)).getByLabelText('Unit cost'), { target: { value: unitCost } });
 }
 
+// jsdom never sets validity.badInput, so this sets what Chrome reports for a date like 31 Feb
+function setBadInput(input: HTMLElement, badInput: boolean) {
+  Object.defineProperty(input, 'validity', { configurable: true, value: { badInput } });
+}
+
 describe('PurchaseOrderPage, open an order (IMS-20)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -193,6 +198,32 @@ describe('PurchaseOrderPage, open an order (IMS-20)', () => {
     expect(
       await within(line(1)).findByText('Quantity must be a whole number, 1 or more.'),
     ).toBeInTheDocument();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not order a Draft while the expected date is impossible', async () => {
+    await openOrder();
+    const order = vi.spyOn(purchaseOrdersApi, 'orderPurchaseOrder');
+    setBadInput(screen.getByLabelText('Expected date'), true);
+
+    fireEvent.click(button('Order'));
+
+    expect(await screen.findByText('Choose a valid expected date.')).toBeInTheDocument();
+    expect(order).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Expected date')).toHaveFocus();
+  });
+
+  it('does not erase a saved expected date when the new one is impossible', async () => {
+    const update = vi.spyOn(purchaseOrdersApi, 'updatePurchaseOrder');
+    await openOrder(makeOrder({ expectedDate: '2027-01-05' }));
+    const expected = screen.getByLabelText('Expected date');
+    // Chrome empties the value of an impossible date
+    fireEvent.change(expected, { target: { value: '' } });
+    setBadInput(expected, true);
+
+    fireEvent.click(button('Save'));
+
+    expect(await screen.findByText('Choose a valid expected date.')).toBeInTheDocument();
     expect(update).not.toHaveBeenCalled();
   });
 

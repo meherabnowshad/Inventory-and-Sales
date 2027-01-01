@@ -43,6 +43,7 @@ const DATE_ONLY = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
 // An id in the address must be a whole number of up to 15 digits, so a typo never reaches the server
 const ORDER_ID = /^[1-9]\d{0,14}$/;
 const NOT_FOUND_MESSAGE = 'This purchase order was not found.';
+const EXPECTED_DATE_MESSAGE = 'Choose a valid expected date.';
 
 const inputClass =
   'w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-800 disabled:bg-zinc-100 disabled:text-zinc-500';
@@ -94,13 +95,14 @@ function checkHeader(
   supplier: PickerOption | null,
   orderDate: string,
   expectedDate: string,
+  expectedImpossible: boolean, // typed like 31 Feb: the browser then gives an empty value
 ): HeaderErrors {
   const errors: HeaderErrors = {};
   if (!supplier) errors.supplierId = 'Choose a supplier.';
   if (!orderDate) errors.orderDate = 'Choose the order date.';
   else if (!DATE_ONLY.test(orderDate)) errors.orderDate = 'Choose a valid order date.';
-  if (expectedDate && !DATE_ONLY.test(expectedDate)) {
-    errors.expectedDate = 'Choose a valid expected date.';
+  if (expectedImpossible || (expectedDate && !DATE_ONLY.test(expectedDate))) {
+    errors.expectedDate = EXPECTED_DATE_MESSAGE;
   } else if (expectedDate && orderDate && !errors.orderDate && expectedDate < orderDate) {
     errors.expectedDate = 'Expected date cannot be before the order date.';
   }
@@ -168,6 +170,7 @@ function PurchaseOrderScreen({ idText }: { idText: string | undefined }) {
   const [askCancel, setAskCancel] = useState(false);
   const busy = useRef(false); // blocks a second request before the first one ends
   const formRef = useRef<HTMLFormElement>(null);
+  const expectedDateRef = useRef<HTMLInputElement>(null);
 
   // The message sent along by the page before (after the first save); it hides itself after a few seconds
   const [arrivedNotice] = useState(() =>
@@ -230,6 +233,20 @@ function PurchaseOrderScreen({ idText }: { idText: string | undefined }) {
     clearNotice();
   };
 
+  // An impossible date has no value, only this flag tells it apart from an empty field
+  const isExpectedImpossible = () => expectedDateRef.current?.validity.badInput === true;
+
+  // No change event fires for an impossible date in an empty field, so it is checked on leaving it
+  const checkExpectedOnLeave = () => {
+    const impossible = isExpectedImpossible();
+    setHeaderErrors((current) => {
+      if (impossible) return { ...current, expectedDate: EXPECTED_DATE_MESSAGE };
+      const fixed = !expectedDate || DATE_ONLY.test(expectedDate);
+      if (current.expectedDate !== EXPECTED_DATE_MESSAGE || !fixed) return current;
+      return { ...current, expectedDate: undefined };
+    });
+  };
+
   // Runs one request: one at a time, every error shown the same way
   const runAction = async (work: () => Promise<void>) => {
     if (busy.current) return;
@@ -267,7 +284,7 @@ function PurchaseOrderScreen({ idText }: { idText: string | undefined }) {
     setLineErrors({});
     setShowAllErrors(true);
 
-    const header = checkHeader(supplier, orderDate, expectedDate);
+    const header = checkHeader(supplier, orderDate, expectedDate, isExpectedImpossible());
     const checked = validateLines(lines);
     setHeaderErrors(header);
     if (
@@ -300,13 +317,20 @@ function PurchaseOrderScreen({ idText }: { idText: string | undefined }) {
     });
   };
 
-  const handleOrder = () =>
-    runAction(async () => {
+  const handleOrder = async () => {
+    // Order sends no form values, so an impossible date on the screen would be lost for good
+    if (isExpectedImpossible()) {
+      setHeaderErrors({ expectedDate: EXPECTED_DATE_MESSAGE });
+      setAttempt((count) => count + 1);
+      return;
+    }
+    await runAction(async () => {
       if (orderId === null) return;
       const ordered = await orderPurchaseOrder(orderId);
       apply(ordered);
       showNotice(`Purchase order ${ordered.poNumber} ordered.`);
     });
+  };
 
   // Called by the dialog; the dialog closes whatever the answer was, a refusal shows on the page
   const handleCancel = async () => {
@@ -456,12 +480,14 @@ function PurchaseOrderScreen({ idText }: { idText: string | undefined }) {
             </label>
             <input
               id="po-expected-date"
+              ref={expectedDateRef}
               type="date"
               value={expectedDate}
               onChange={(event) => {
                 edited();
                 setExpectedDate(event.target.value);
               }}
+              onBlur={checkExpectedOnLeave}
               aria-invalid={Boolean(headerErrors.expectedDate)}
               disabled={isBusy || readOnly}
               className={inputClass}

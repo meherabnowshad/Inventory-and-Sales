@@ -92,7 +92,7 @@ export function PurchaseOrderLinesEditor({
             key={line.key}
             role="group"
             aria-label={`Line ${n}`}
-            className="grid gap-3 rounded-lg border border-zinc-200 p-3 md:grid-cols-[minmax(0,2fr)_6rem_9rem_8rem_auto] md:items-start"
+            className="grid gap-3 rounded-lg border border-zinc-200 p-3 md:grid-cols-[minmax(0,2fr)_7.5rem_7.5rem_8rem_auto] md:items-start"
           >
             <SearchPicker
               id={`${line.key}-product`}

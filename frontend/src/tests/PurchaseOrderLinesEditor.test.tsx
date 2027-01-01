@@ -26,6 +26,21 @@ describe('validateLines', () => {
     expect(errors[0].unitCost).toBe('Unit cost must be above 0, with up to 2 decimals.');
   });
 
+  it.each(['2147483648', '9999999999'])(
+    'gives quantity %j above the limit its own message',
+    (quantity) => {
+      const { errors } = validateLines([draft({ product: MOUSE, quantity, unitCost: '10' })]);
+      expect(errors[0].quantity).toBe('Quantity must be 2,147,483,647 or less.');
+    },
+  );
+
+  it('accepts the largest quantity, 2,147,483,647', () => {
+    const { errors } = validateLines([
+      draft({ product: MOUSE, quantity: '2147483647', unitCost: '1' }),
+    ]);
+    expect(errors).toEqual({});
+  });
+
   it('gives a unit cost above 9,999,999.99 its own message', () => {
     const { errors } = validateLines([
       draft({ product: MOUSE, quantity: '1', unitCost: '10000000' }),

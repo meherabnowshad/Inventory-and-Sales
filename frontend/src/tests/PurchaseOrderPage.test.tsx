@@ -78,6 +78,11 @@ async function fillValidForm() {
   fill(1, '2', '700');
 }
 
+// jsdom never sets validity.badInput, so this sets what Chrome reports for a date like 31 Feb
+function setBadInput(input: HTMLElement, badInput: boolean) {
+  Object.defineProperty(input, 'validity', { configurable: true, value: { badInput } });
+}
+
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
 describe('PurchaseOrderPage, create mode (IMS-20)', () => {
@@ -166,6 +171,32 @@ describe('PurchaseOrderPage, create mode (IMS-20)', () => {
       await screen.findByText('Expected date cannot be before the order date.'),
     ).toBeInTheDocument();
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('refuses an impossible expected date instead of saving the order without it', async () => {
+    const create = vi.spyOn(purchaseOrdersApi, 'createPurchaseOrder');
+    renderPage();
+    await fillValidForm();
+    setBadInput(screen.getByLabelText('Expected date'), true);
+
+    save();
+
+    expect(await screen.findByText('Choose a valid expected date.')).toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Expected date')).toHaveFocus();
+  });
+
+  it('shows the message on leaving an impossible expected date and removes it once fixed', () => {
+    renderPage();
+    const expected = screen.getByLabelText('Expected date');
+
+    setBadInput(expected, true);
+    fireEvent.blur(expected);
+    expect(screen.getByText('Choose a valid expected date.')).toBeInTheDocument();
+
+    setBadInput(expected, false); // the user emptied the field: no change event, only this blur
+    fireEvent.blur(expected);
+    expect(screen.queryByText('Choose a valid expected date.')).not.toBeInTheDocument();
   });
 
   it('refuses a date with more than 4 year digits, which the server would reject', async () => {
