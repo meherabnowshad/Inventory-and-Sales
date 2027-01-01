@@ -1,4 +1,5 @@
 import {
+  MAX_QUANTITY,
   MAX_TOTAL_CENTS,
   lineTotalCents,
   parseQuantity,
@@ -42,10 +43,12 @@ export function newLineDraft(): LineDraft {
 const PRODUCT_MESSAGE = 'Choose a product.';
 const DUPLICATE_MESSAGE = 'This product is already on the order.';
 const QUANTITY_MESSAGE = 'Quantity must be a whole number, 1 or more.';
+const QUANTITY_TOO_BIG_MESSAGE = 'Quantity must be 2,147,483,647 or less.';
 const COST_MESSAGE = 'Unit cost must be above 0, with up to 2 decimals.';
 const COST_TOO_BIG_MESSAGE = 'Unit cost must be 9,999,999.99 or less.';
 const TOTAL_MESSAGE = 'The order total is too large. Lower a quantity or a unit cost.';
 const MONEY_TEXT = /^\d+(\.\d{1,2})?$/;
+const WHOLE_TEXT = /^\d+$/;
 
 // Pure check of all rows. Used by the editor to show errors and by the page before it saves
 export function validateLines(lines: LineDraft[]): LinesValidation {
@@ -61,7 +64,12 @@ export function validateLines(lines: LineDraft[]): LinesValidation {
     else seenProducts.add(line.product.id);
 
     const quantity = parseQuantity(line.quantity);
-    if (quantity === null) found.quantity = QUANTITY_MESSAGE;
+    if (quantity === null) {
+      // A whole number that still fails is either 0 or above the limit
+      const rawQuantity = line.quantity.trim();
+      const overLimit = WHOLE_TEXT.test(rawQuantity) && Number(rawQuantity) > MAX_QUANTITY;
+      found.quantity = overLimit ? QUANTITY_TOO_BIG_MESSAGE : QUANTITY_MESSAGE;
+    }
 
     const rawCost = line.unitCost.trim();
     const cost = parseUnitCostCents(rawCost);
